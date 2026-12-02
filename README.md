@@ -76,11 +76,7 @@ Tried it on another dual-screen device? Open an issue and say how it went.
 
 1. Download the APK from the
    [releases page](https://github.com/ilhamagustiawan/sts2-dualscreen/releases)
-   or [build it](#building-from-source), then install it:
-
-   ```bash
-   adb install -r sts2-dualscreen-<version>.apk
-   ```
+   or [build it](#building-from-source), then install it on the device.
 
 2. Open **STS2 Dual Screen** and tap **Sign in to Steam**.
 3. Tap **Download game**.
@@ -189,15 +185,11 @@ make logcat    # follow the log
 make compat COMPAT_REF=<dir with sts2.dll>   # rebuild one compat pack target from source
 ```
 
-The dev build is debuggable, so `adb shell run-as dev.sts2ds` reaches the
-app's files (logs, saves, `dualscreen_overrides.json`). Both builds share a
-package name but not a debuggable flag: uninstall one before installing the
-other.
-
-> [!WARNING]
-> A debuggable build lets any computer you have authorised for ADB read the
-> app's files, including the encrypted Steam token. Play on the release build,
-> and only use the dev build on a device and computer you trust.
+The dev build is debuggable, so a connected computer can reach the app's
+files (logs, saves, `dualscreen_overrides.json`). That includes the encrypted
+Steam token, so play on the release build and keep the dev build for
+development. Both builds share a package name but not a debuggable flag:
+uninstall one before installing the other.
 
 ## Acknowledgements
 
