@@ -24,10 +24,6 @@
 </p>
 -->
 
-> [!IMPORTANT]
-> This app contains no part of the game. You need your own copy of
-> Slay the Spire 2 on Steam. The app downloads it from your account.
-
 ## Contents
 
 - [Features](#features)
