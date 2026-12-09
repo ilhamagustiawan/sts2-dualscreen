@@ -167,6 +167,7 @@ adb shell run-as dev.sts2ds cp /data/local/tmp/overrides.json files/dualscreen_o
   image (`VK_ANDROID_external_memory_android_hardware_buffer`) that the window
   posts directly would remove those copies, at the cost of GPU sync and
   driver risk.
-- AOT-compiling `sts2.dll` is not practical: the runtime is a custom Mono
-  9.0.7 build, AOT images must match it exactly, and every game update would
-  need a recompile.
+- AOT-compiling `sts2.dll` would remove the JIT's first-use cost, but the
+  runtime is a custom Mono 9.0.7 build, AOT images must match it exactly, and
+  every game update needs a recompile. [NATIVE.md](NATIVE.md) has the plan to
+  try it.
