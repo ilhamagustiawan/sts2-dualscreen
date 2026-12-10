@@ -4,6 +4,10 @@ Play **Slay the Spire 2** on Android, across **both screens** of a dual-screen
 handheld. The game runs on the top screen; the **run map** and your **draw,
 discard, exhaust and deck piles** live on the lower touchscreen.
 
+<p align="center">
+  <img src="docs/images/thor.webp" width="480" alt="Slay the Spire 2 on an AYN Thor: a fight on the top screen, the draw pile on the lower one">
+</p>
+
 Built for the **AYN Thor**. The second screen is found through Android's
 display API, not by device model, and with one screen the game plays as it
 would anywhere else.
@@ -11,6 +15,17 @@ would anywhere else.
 > The app ships none of the game's files, only its key art as the launcher
 > backdrop. You need your own copy of Slay the Spire 2 on Steam; the app
 > downloads it from your account.
+
+## Screenshots
+
+A fight on the AYN Thor. Top screen: the game. Lower screen: the run map,
+or the draw pile one tap away.
+
+<p align="center">
+  <img src="docs/images/gameplay-top.webp" width="640" alt="Top screen: a fight with the hand of cards"><br>
+  <img src="docs/images/gameplay-map.webp" width="316" alt="Lower screen: the run map with legend and drawing tools">
+  <img src="docs/images/gameplay-piles.webp" width="316" alt="Lower screen: the draw pile">
+</p>
 
 ## What it does
 
@@ -38,8 +53,10 @@ would anywhere else.
 
 ## Install
 
-1. Download the APK from the releases page, or build it (below), and install
-   it: `adb install -r dist/sts2-dualscreen-<version>.apk`.
+1. Download the APK from the
+   [releases page](https://github.com/ilhamagustiawan/sts2-dualscreen/releases),
+   or build it (below), and install it:
+   `adb install -r sts2-dualscreen-<version>.apk`.
 2. Open **STS2 Dual Screen**, **Log in to Steam**, then **Download game**.
 3. **Launch game**.
 
@@ -142,6 +159,7 @@ MIT — see [LICENSE](LICENSE).
   (MIT) by ModinMobileSTS: the Android engine runtime, its compatibility pack
   and launch staging rules.
 
-Slay the Spire 2 and its key art (the launcher backdrop) are © Mega Crit.
+Slay the Spire 2, its key art (the launcher backdrop) and the game shown in
+the screenshots are © Mega Crit.
 This is an unofficial fan project, not
 affiliated with or endorsed by Mega Crit.
