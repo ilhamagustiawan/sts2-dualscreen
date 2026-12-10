@@ -28,6 +28,9 @@ internal sealed class DsConfig
     /// <summary>Every power's big icon in the run's asset set (DsPowerIcons).</summary>
     public bool PreloadPowerIcons = true;
 
+    /// <summary>Pooled nodes cut their signals without listing every signal of every node (DsPoolSignals).</summary>
+    public bool FastPoolSignals = true;
+
     /// <summary>At most one lower-screen part renders, and one is copied out, a game frame.</summary>
     public bool StaggerCaptures = true;
 
@@ -79,6 +82,8 @@ internal sealed class DsConfig
                 UploadWarmup = uw.GetBoolean();
             if (root.TryGetProperty("preload_power_icons", out var pi) && pi.ValueKind is JsonValueKind.True or JsonValueKind.False)
                 PreloadPowerIcons = pi.GetBoolean();
+            if (root.TryGetProperty("fast_pool_signals", out var fp) && fp.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                FastPoolSignals = fp.GetBoolean();
             if (root.TryGetProperty("stagger_captures", out var sc) && sc.ValueKind is JsonValueKind.True or JsonValueKind.False)
                 StaggerCaptures = sc.GetBoolean();
             if (root.TryGetProperty("present_thread", out var pt) && pt.ValueKind is JsonValueKind.True or JsonValueKind.False)

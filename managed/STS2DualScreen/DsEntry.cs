@@ -33,6 +33,7 @@ public static class DsEntry
         DsAnimWarmup.Apply(Harmony);
         DsUploadWarmup.Apply(Harmony);
         DsPowerIcons.Apply(Harmony);
+        DsPoolSignals.Apply(Harmony);
         DsShakeGuard.Apply(Harmony);
         DsCompatMaterials.Apply(Harmony);
         DsBootCover.Apply(Harmony);

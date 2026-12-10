@@ -81,6 +81,13 @@ how to measure.
   kept through each room (`preload_power_icons`). Otherwise the effect a
   card plays as it applies a power loaded the icon on the game thread, the
   first time in each room ("Asset not cached: res://images/powers/...").
+- **Cheaper pool returns.** A card or grid card holder going back to the
+  game's node pool has all its subtree's signal connections cut. The game
+  lists every signal of every node to do it, a dictionary each; with a pile
+  page's grid rebuilt as a turn starts, that was 200-300 ms and two GCs on
+  the Thor. The same connections are cut from signal names read once per
+  node type, asking only signals that have connections
+  (`fast_pool_signals`).
 - **Garbage collection as upstream.** Mono runs with its own collector
   settings and finalizer thread: no nursery size, no forced collection
   between rooms, no finalizer redirect. Each was tried here and dropped;
@@ -131,7 +138,7 @@ or the game's `settings.save`.
 
 The launcher rewrites `dualscreen.json` on every launch.
 `files/dualscreen_overrides.json`, if present, is laid over it (same keys; it
-wins). It can force any key above, and also takes four that have no setting:
+wins). It can force any key above, and also takes five that have no setting:
 
 | Key | Default | Range |
 |---|---|---|
@@ -139,6 +146,7 @@ wins). It can force any key above, and also takes four that have no setting:
 | `canvas_scale` | 1.3 | 1–2 |
 | `upload_warmup` | true | true/false |
 | `preload_power_icons` | true | true/false |
+| `fast_pool_signals` | true | true/false |
 
 The development build (`make dev-apk`) is debuggable, so it can be pushed with
 `run-as`:
