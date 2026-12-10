@@ -50,13 +50,18 @@ map** and your **card piles** live on the lower touchscreen.
 - **Fewer combat stutters**: combat code compiled while loading, effects
   pre-warmed per room and reused within it, assets preloaded, and compiled
   shaders kept between sessions.
+- **Native code**: before the first launch and after each update, the game's
+  code is compiled ahead of time on the device (about half a minute on the
+  Thor), so it starts faster and skips most first-use compiles. Settings can
+  turn it off.
 
 ## Install
 
 1. Install the APK from the
    [releases page](https://github.com/ilhamagustiawan/sts2-dualscreen/releases).
 2. Open **STS2 Dual Screen**, **Sign in to Steam**, then **Download game**.
-3. **Play**. The first launch takes longer.
+3. **Play**. The first launch takes longer: the app compiles the game's code
+   first.
 
 ## Bug reports
 
@@ -79,6 +84,15 @@ MIT — see [LICENSE](LICENSE).
 - [Sts2MobileLauncher](https://github.com/ModinMobileSTS/Sts2MobileLauncher)
   (MIT) by ModinMobileSTS: the Android engine runtime, its compatibility pack
   and launch staging rules.
+
+The APK carries an AOT toolchain, run on the device only (see
+[docs/NATIVE.md](docs/NATIVE.md)): Mono's `mono-aot-cross` 9.0.7 (MIT, .NET
+Foundation), and from Alpine Linux 3.21 (aarch64) musl 1.2.5 (MIT), GNU
+Binutils 2.43.1 `as` and `ld` (GPL-3.0-or-later), libgcc 14.2.0 (GPL-3.0 with
+the GCC Runtime Library Exception), zlib, zstd (BSD) and Jansson (MIT). Their
+sources: [dotnet/runtime](https://github.com/dotnet/runtime) v9.0.7 and
+[Alpine aports](https://gitlab.alpinelinux.org/alpine/aports/-/tree/3.21-stable)
+at the package versions pinned in `tools/aot/make-toolchain.sh`.
 
 Slay the Spire 2, its key art (the launcher backdrop) and the game shown in
 the screenshots are © Mega Crit. This is an unofficial fan project, not

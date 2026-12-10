@@ -198,6 +198,10 @@ class SettingsActivity : Activity() {
             settings.particleAmount = percent
             LauncherLog.log("Settings: particles → $percent%")
         }
+        bind(R.id.sw_aot, settings.aot) { on ->
+            settings.aot = on
+            LauncherLog.log("Settings: AOT → $on")
+        }
         bind(R.id.sw_perf_hint, settings.perfHint) { on ->
             settings.perfHint = on
             LauncherLog.log("Settings: performance hint → $on")

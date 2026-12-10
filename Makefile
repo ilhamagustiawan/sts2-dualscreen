@@ -13,6 +13,7 @@
 #   make debug-apk   build dist/sts2-dualscreen-<version>-debug.apk (dev plus debug logging)
 #   make install-debug   adb install that
 #   make dev       dev-apk + install-dev + launch + follow the log
+#   make toolchain the AOT toolchain the app runs on the device (docs/NATIVE.md)
 #   make aot       AOT-compile the assemblies a dev build staged on the device
 #                  and push the images (AOT_ONLY="a.dll b.dll", AOT_LLVM=1,
 #                  AOT_LOG=1, AOT_SELFTEST=1);
@@ -36,6 +37,7 @@ RUNTIME_STAMP := $(ASSETS)/runtime_manifest.json
 COMPAT_STAMP := .cache/runtime/compat/stamp
 COMPAT ?= patched
 COMPAT_DEP := $(if $(filter release,$(COMPAT)),,$(COMPAT_STAMP))
+TOOLCHAIN_STAMP := .cache/aot-toolchain/jniLibs/arm64-v8a/libaotcross.so
 PACKAGE := dev.sts2ds
 RUNTIME_TAG ?= v0.1.13
 GODOT_AAR := launcher/app/libs/godot-lib.template_release.aar
@@ -43,7 +45,7 @@ GODOT_AAR_STOCK := .cache/runtime/$(RUNTIME_TAG)/godot-4.5.1.stable.aar
 GODOT_INPUT := tools/runtime/godot-input
 ANDROID_JAR := $(ANDROID_HOME)/platforms/android-35/android.jar
 
-.PHONY: setup runtime compat managed apk install dev-apk install-dev debug-apk install-debug dev aot aot-remove test test-runtime clean logcat
+.PHONY: setup runtime compat toolchain managed apk install dev-apk install-dev debug-apk install-debug dev aot aot-remove test test-runtime clean logcat
 
 setup:
 	./tools/setup-mac.sh
@@ -56,6 +58,12 @@ runtime:
 
 compat: $(RUNTIME_STAMP)
 	./tools/runtime/make-compat.sh
+
+$(TOOLCHAIN_STAMP): tools/aot/make-toolchain.sh
+	./tools/aot/make-toolchain.sh
+
+toolchain:
+	./tools/aot/make-toolchain.sh
 	touch $(COMPAT_STAMP)
 
 $(COMPAT_STAMP): $(RUNTIME_STAMP) tools/runtime/make-compat.sh $(wildcard tools/runtime/compat-patches/*.patch)
@@ -72,7 +80,7 @@ managed: $(RUNTIME_STAMP)
 launcher/local.properties:
 	echo "sdk.dir=$(ANDROID_HOME)" > $@
 
-apk: managed $(COMPAT_DEP) launcher/local.properties
+apk: managed $(COMPAT_DEP) $(TOOLCHAIN_STAMP) launcher/local.properties
 	cd launcher && ./gradlew --no-daemon -q assembleRelease
 	mkdir -p dist
 	cp $(APK) $(DIST)
@@ -84,7 +92,7 @@ install:
 DEV_APK := launcher/app/build/outputs/apk/devel/sts2-dualscreen-$(VERSION)-devel.apk
 DEV_DIST := dist/sts2-dualscreen-$(VERSION)-dev.apk
 
-dev-apk: managed $(COMPAT_DEP) launcher/local.properties
+dev-apk: managed $(COMPAT_DEP) $(TOOLCHAIN_STAMP) launcher/local.properties
 	cd launcher && ./gradlew --no-daemon -q assembleDevel
 	mkdir -p dist
 	cp $(DEV_APK) $(DEV_DIST)
@@ -96,7 +104,7 @@ install-dev:
 DEBUG_APK := launcher/app/build/outputs/apk/debug/sts2-dualscreen-$(VERSION)-debug.apk
 DEBUG_DIST := dist/sts2-dualscreen-$(VERSION)-debug.apk
 
-debug-apk: managed $(COMPAT_DEP) launcher/local.properties
+debug-apk: managed $(COMPAT_DEP) $(TOOLCHAIN_STAMP) launcher/local.properties
 	cd launcher && ./gradlew --no-daemon -q assembleDebug
 	mkdir -p dist
 	cp $(DEBUG_APK) $(DEBUG_DIST)

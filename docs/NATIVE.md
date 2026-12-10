@@ -1,9 +1,9 @@
 # Native code (AOT)
 
-Status: **probing.** `make aot` builds images on a Mac and pushes them to a
-dev build on the device (see [Host AOT](#host-aot-make-aot)); the device run
-that answers questions 1 to 3 is next. Nothing ships: release builds run as
-they always have, their C# compiled by Mono's JIT as it goes.
+Status: **shipped.** Every build compiles the staged assemblies on the
+device before launch ([AOT on the device](#aot-on-the-device)); the Compile
+game code ahead of time setting turns it off. `make aot` still builds images
+on a Mac for development ([Host AOT](#host-aot-make-aot)).
 
 ## Why
 
@@ -87,7 +87,7 @@ is built.
    file name, so Mono asks the linker for `sts2.dll.so`, which searches only
    the APK's native library directory. This host has no way to pass Mono an
    AOT path either (`--aot-path` and `MONO_ENV_OPTIONS` only apply to
-   `mono_main`). Dev and debug builds therefore register a Mono dl fallback
+   `mono_main`). The app therefore registers a Mono dl fallback
    (`mono_dl_fallback_register`) before the engine starts; when the linker
    fails, it opens `<publish dir>/<name>.dll.so` instead. Assemblies loaded
    by path (CoreLib, the compat pack) get their image from Mono directly.
@@ -95,13 +95,17 @@ is built.
    detour straight into the method's code without `mprotect`, as Mono's JIT
    code is writable; into an image's read-only text that write faults, and
    the process dies a moment later with an unrelated-looking JNI abort. The
-   dev build makes each image's code segments RWX when it is mapped (the dl
+   app makes each image's code segments RWX when it is mapped (the dl
    fallback) and again before any Harmony patch (`ds_aot_unlock`, called by
    the entry shim and the dual-screen layer). No SELinux denial on the Thor
    (whose policy is permissive; an enforcing one may refuse `execmem` here).
    A detour misses copies inlined into callers, so the assemblies the game's
    patches touch compile with `-O=-inline` (`AOT_NOINLINE`).
-4. Not tried in this step.
+4. **Yes.** The linux-musl-arm64 `mono-aot-cross`, Alpine's GNU `as` and
+   `ld` and their libraries run through musl's loader from the app's native
+   library directory, in the app's own process (seccomp filter and all). On
+   the Thor the 215 staged files give 201 images in 22 s (the other 14 are
+   Windows DLLs, not IL); Mono takes them as it takes the Mac-built ones.
 5. **Start-up, yes.** Main menu 10.3 s with no images, 8.3 s with all of
    them (dev build, one launch each). Play is smoother but still hitches;
    not yet measured with the debug build.
@@ -217,52 +221,37 @@ Done when each open question has a yes or no in this document.
 Built: [`make aot`](#host-aot-make-aot). Measure as described there; stop here
 if the gain is small.
 
-### AOT images in the APK
-
-Compile, at `make apk` time, what we may redistribute: the .NET class library
-(MIT), GodotSharp (MIT), Harmony and MonoMod (MIT), and our own assemblies.
-They are keyed to the runtime's `libmonosgen` hash, which `make-runtime.sh`
-already records, so a new runtime rebuilds them. `GamePrep` stages them beside
-their assemblies, or where the probe found Mono looks.
-
-This alone may cover much of the start-up cost, with no compiler on the phone.
-
 ### AOT on the device
 
-The game's own assemblies are the copyrighted part, so, like SilksongAndroid's
-`libil2cpp.so`, their images are made on the device from the user's own copy
-and never leave it.
+Built. The game's own assemblies are the copyrighted part, so, like
+SilksongAndroid's `libil2cpp.so`, their images are made on the device from
+the user's own copy and never leave it.
 
-- **Toolchain in the APK.** `mono-aot-cross` (linux-musl-arm64), musl's loader,
-  `libc++`, `libgcc_s`, an assembler and a linker, packed as `lib*.so` so they
-  land in the native library directory, the one place an app targeting API 29
-  and above may execute files from (`extractNativeLibs` is already on). The
-  app keeps targeting API 35; SilksongAndroid's alternative, targeting API 28
-  so downloaded tools can run, is not taken. LLVM (`llc`, `opt`, 57 MB each)
-  stays out unless the host build shows it pays.
-- **A process of its own.** The compiler runs in an `:aot` service, so the
-  launcher survives a crash and a cancel can kill it.
-- **When it runs.** After a download or game update, behind a progress bar in
-  the launcher ("Optimising game"), cancellable and resumable. One assembly at
-  a time, each with a stamp of what it was built from: assembly SHA-256,
-  runtime hash, compiler version, and the patched-method list. A stamp that
-  doesn't match means that image is rebuilt; an image without a stamp is
-  deleted.
-- **Patched methods.** If the probe shows detours on AOT code fail, the game
-  JIT-runs once, the compat pack's and our Harmony targets are recorded
-  (`Harmony.GetAllPatchedMethods`), and the images are built from an AOT
-  profile of every other method. Mods change the list and so trigger a
-  rebuild. Inlining of a patched method into an AOT caller is the same risk the
-  JIT already has.
-- **Fallback.** Any failure deletes that image and the game runs as today.
-  A setting turns AOT off; it starts off until it has been played on.
-
-### Finish
-
-Settings and logs as in [DUALSCREEN.md](DUALSCREEN.md) (Warn only on
-failure), JVM tests for the stamps and invalidation, CI building the
-redistributable images, and this document and PERFORMANCE.md updated with
-what was measured.
+- **Toolchain in the APK** (`make toolchain`, `tools/aot/make-toolchain.sh`):
+  `mono-aot-cross` 9.0.7 for linux-musl-arm64 hosts (NuGet), GNU `as` and
+  `ld` and their libraries (Alpine 3.21, aarch64), musl's loader. 24 MB, all
+  pinned by SHA-256. Packed as `lib*.so` so they land in the native library
+  directory, the one place an app targeting API 29 and above may execute
+  files from; the app keeps targeting API 35. `AotToolchain` links each
+  library back to its soname under `files/aot/lib` and runs each tool as
+  `libaotld.so --library-path files/aot/lib <tool>`. LLVM (`llc`, `opt`,
+  57 MB each) stays out.
+- **When it runs** (`AotBuild`): on Play, after `GamePrep` has staged the
+  assemblies, behind "Optimising game… n of m" in the launcher; a few CPUs at
+  once, biggest assembly first. Each tool is a process of its own, so a crash
+  costs that image only; leaving the launcher kills them.
+- **What is rebuilt.** An image is valid only against the exact assemblies
+  it was compiled with, so one key (every staged DLL's name, size and time,
+  plus the toolchain) covers them all. A new key, after a game update or a
+  new APK, deletes every image and compiles again. Within a key the work
+  resumes: `files/aot/built.txt` lists what was tried.
+- **Patched methods.** The assemblies the game's patches touch compile with
+  `-O=-inline`, as `make aot` does, and the images' code is made writable for
+  Harmony (`ds_aot_unlock`). On a device whose SELinux policy refuses
+  writable code (`execmem`), a detour on an image would crash: there, turn
+  the setting off.
+- **Fallback.** A failed image stays on the JIT. The setting off deletes the
+  images, and the game starts exactly as before.
 
 ## Not taken
 

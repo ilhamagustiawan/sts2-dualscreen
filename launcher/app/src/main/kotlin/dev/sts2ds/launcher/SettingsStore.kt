@@ -139,6 +139,15 @@ class SettingsStore(context: Context) {
         set(value) { prefs.edit().putBoolean(KEY_PERF_HINT, value).apply() }
 
     /**
+     * Compile the game's code to native code on the device before launch
+     * (AotBuild); off deletes the images and leaves it all to the JIT. On by
+     * default.
+     */
+    var aot: Boolean
+        get() = prefs.getBoolean(KEY_AOT, true)
+        set(value) { prefs.edit().putBoolean(KEY_AOT, value).apply() }
+
+    /**
      * Save the engine's Vulkan pipeline cache every 256 KB of growth instead
      * of every 3 MB or at a clean exit (EngineOverrides), so effects compiled
      * in one session are not compiled again in the next. On by default.
@@ -216,6 +225,7 @@ class SettingsStore(context: Context) {
         private const val KEY_COMBAT_CODE_WARMUP = "combat_code_warmup"
         private const val KEY_VFX_POOL = "vfx_pool"
         private const val KEY_PERF_HINT = "perf_hint"
+        private const val KEY_AOT = "aot"
         private const val KEY_SAVE_PIPELINES = "save_pipelines_often"
         private const val KEY_FRAME_PACING = "frame_pacing"
         private const val KEY_PRESENT_THREAD = "present_thread"

@@ -37,6 +37,7 @@ import android.widget.Toast
 import com.godot.game.GodotApp
 import dev.sts2ds.LogLevel
 import dev.sts2ds.R
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -44,6 +45,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
@@ -775,6 +777,26 @@ class LauncherActivity : Activity() {
         }
     }
 
+    /** Native code for the staged assemblies (AotBuild); a failure only costs the JIT. */
+    private suspend fun prepareAot() {
+        val publish = GamePrep.publishDir(this)
+        try {
+            runInterruptible(Dispatchers.IO) {
+                if (settings.aot) {
+                    AotBuild.ensure(this, publish) { done, total ->
+                        runOnUiThread { txtStatus.text = getString(R.string.launcher_status_aot, done, total) }
+                    }
+                } else {
+                    AotBuild.remove(this, publish)
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            LauncherLog.warn("AOT: skipped, the game runs on the JIT: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
     private fun launchGame() {
         launching = true
         txtStatus.text = getString(R.string.launcher_status_preparing, "Preparing…")
@@ -786,6 +808,7 @@ class LauncherActivity : Activity() {
                         runOnUiThread { txtStatus.text = getString(R.string.launcher_status_preparing, step) }
                     }
                 }
+                prepareAot()
                 val offline = prepared.offlineTuple
                 if (offline != null && !confirmOffline(offline, prepared.version)) {
                     LauncherLog.debug("Offline compat fallback declined")

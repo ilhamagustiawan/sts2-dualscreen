@@ -14,7 +14,7 @@ how to measure.
   tweens, node paths and closures made per card all add to them.
 - **First-use compiles.** Godot 4.5 compiles each new shader pipeline the first
   time it is drawn, and Mono JIT-compiles every new code path on the main
-  thread (the runtime is not AOT-compiled).
+  thread, for whatever the AOT images ([NATIVE.md](NATIVE.md)) do not cover.
 - **CPU clocks.** A sudden burst of work runs at idle clocks until the governor
   catches up.
 
@@ -47,6 +47,10 @@ how to measure.
 - **Particle thinning.** New particle emitters draw a share of their particles
   (Particle effects setting), patched where the game adds nodes rather than on
   every node.
+- **AOT images.** Before launch, the launcher compiles every staged
+  assembly to native code on the device, so Mono loads most methods instead
+  of JIT-compiling them on first use ([NATIVE.md](NATIVE.md)). Main menu in
+  8.3 s instead of 10.3 s on the Thor.
 - **Combat code warmup.** The compat pack JIT-compiles the combat code while
   the game loads (`preload_combat_code_enabled` in `settings.save`).
 - **Room warmups.** As each room loads, its VFX are played once out of sight
@@ -107,6 +111,7 @@ or the game's `settings.save`.
 | Advanced › Pause hidden tabs | `pause_hidden_pages` | on |
 | Particle effects | `particle_amount` | low (a quarter) |
 | CPU boost hint | `perf_hint` | on |
+| Compile game code ahead of time | launcher only (`aot`) | on |
 | Keep compiled shaders | `override.cfg` | on |
 | Frame pacing | `override.cfg` | steady |
 | VSync | `vsync` (`settings.save`) | off |
@@ -186,7 +191,3 @@ Pull them with `adb pull /sdcard/Android/data/dev.sts2ds/files/`.
   image (`VK_ANDROID_external_memory_android_hardware_buffer`) that the window
   posts directly would remove those copies, at the cost of GPU sync and
   driver risk.
-- AOT-compiling `sts2.dll` would remove the JIT's first-use cost, but the
-  runtime is a custom Mono 9.0.7 build, AOT images must match it exactly, and
-  every game update needs a recompile. [NATIVE.md](NATIVE.md) has the plan to
-  try it.

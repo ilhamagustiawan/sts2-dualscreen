@@ -73,6 +73,10 @@ make compat COMPAT_REF=g   # saved under .cache; later builds reuse it
 
 `make apk COMPAT=release` skips this and ships the released pack as is.
 
+Every APK also carries the AOT toolchain the app runs on the device
+(`make toolchain`: NuGet and Alpine packages, pinned, into `.cache`; see
+[NATIVE.md](NATIVE.md#aot-on-the-device)).
+
 The APK is signed with the Android debug key, or with your own when
 `STS2DS_KEYSTORE`, `STS2DS_KEYSTORE_PASSWORD`, `STS2DS_KEY_ALIAS` and
 `STS2DS_KEY_PASSWORD` are set.
@@ -86,7 +90,7 @@ make dev-apk   # → dist/sts2-dualscreen-<version>-dev.apk, debuggable
 make dev       # dev-apk, install, launch, follow the log
 make debug-apk # → dist/sts2-dualscreen-<version>-debug.apk, dev plus per-event detail
 make logcat    # follow the log
-make aot       # experimental: AOT-compile on the device (NATIVE.md); make aot-remove undoes it
+make aot       # AOT-compile on this Mac and push the images (NATIVE.md); make aot-remove undoes it
 ```
 
 Dev and debug builds are debuggable, so `adb shell run-as dev.sts2ds` reaches

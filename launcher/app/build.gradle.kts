@@ -94,6 +94,9 @@ android {
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { buildConfig = true }
 
+    // The AOT toolchain (tools/aot/make-toolchain.sh), beside the runtime's.
+    sourceSets["main"].jniLibs.srcDir(rootProject.file("../.cache/aot-toolchain/jniLibs"))
+
     packaging {
         jniLibs {
             // Mono and the GDExtensions are dlopen()ed by path, so they must
