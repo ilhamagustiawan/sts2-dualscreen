@@ -1,6 +1,5 @@
 package dev.sts2ds.launcher
 
-import dev.sts2ds.launcher.OfflineGuard.Prompt
 import dev.sts2ds.launcher.OfflineGuard.Verdict
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -37,16 +36,6 @@ class OfflineGuardTest {
         assertEquals(Verdict.Unverified, OfflineGuard.verdict(null))
         assertEquals(Verdict.Unverified, OfflineGuard.verdict("not json"))
         assertEquals(Verdict.Unverified, OfflineGuard.verdict("{}"))
-    }
-
-    @Test
-    fun promptFollowsVerdict() {
-        assertEquals(Prompt.NONE, OfflineGuard.prompt(Verdict.Ready, OfflineGuard.Confirmation.NOT_YET))
-        assertEquals(Prompt.CONFIRM, OfflineGuard.prompt(Verdict.Unverified, OfflineGuard.Confirmation.NOT_YET))
-        assertEquals(Prompt.NONE, OfflineGuard.prompt(Verdict.Unverified, OfflineGuard.Confirmation.GIVEN))
-        // A known failure is shown every time, confirmed or not.
-        val failed = Verdict.Failed("apply_failed", "")
-        assertEquals(Prompt.FAILED, OfflineGuard.prompt(failed, OfflineGuard.Confirmation.GIVEN))
     }
 
     @Test

@@ -71,11 +71,6 @@
     <string name="conflict_keep_cloud">Keep cloud</string>
     <string name="conflict_play_anyway">Play without syncing</string>
     <string name="conflict_unknown_time">unknown</string>
-    <string name="offline_title">No compatibility pack</string>
-    <string name="offline_confirm_message">No compatibility pack matches game %1$s. The generic offline fallback may boot it, with some features missing.</string>
-    <string name="offline_failed_message">The generic offline fallback failed on game %1$s last time (%2$s).\n\n%3$s</string>
-    <string name="offline_launch">Try it</string>
-    <string name="offline_retry">Retry anyway</string>
 
     <string name="crash_title">The game crashed</string>
     <string name="crash_message">%1$s\n\nPlease report it on GitHub and attach the crash report: Share report, or the file %2$s.</string>

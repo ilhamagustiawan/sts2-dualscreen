@@ -273,36 +273,6 @@ class LauncherActivity : Activity() {
         }
     }
 
-    /**
-     * Before the generic offline compat pack runs the game: asks once per
-     * game build, and every time if it failed there before. True to launch.
-     */
-    private suspend fun confirmOffline(tuple: String, version: String): Boolean {
-        val prompt = OfflineGuard.promptFor(this, tuple)
-        if (prompt == OfflineGuard.Prompt.NONE) return true
-
-        val failed = OfflineGuard.stored(this, tuple) as? OfflineGuard.Verdict.Failed
-        val message = if (prompt == OfflineGuard.Prompt.FAILED && failed != null) {
-            getString(R.string.offline_failed_message, version, failed.status, failed.summary)
-        } else {
-            getString(R.string.offline_confirm_message, version)
-        }
-        val launch = if (prompt == OfflineGuard.Prompt.FAILED) R.string.offline_retry else R.string.offline_launch
-        return suspendCancellableCoroutine { cont ->
-            fun finish(go: Boolean) {
-                if (cont.isActive) cont.resumeWith(Result.success(go))
-            }
-            val dialog = AlertDialog.Builder(this)
-                .setTitle(R.string.offline_title)
-                .setMessage(message)
-                .setPositiveButton(launch) { _, _ -> finish(true) }
-                .setNegativeButton(android.R.string.cancel) { _, _ -> finish(false) }
-                .setOnCancelListener { finish(false) }
-                .show()
-            cont.invokeOnCancellation { dialog.dismiss() }
-        }
-    }
-
     // ── State ──────────────────────────────────────────────────────────
 
     private fun stage(): Stage = when {
@@ -829,10 +799,6 @@ class LauncherActivity : Activity() {
                 }
                 prepareAot()
                 val offline = prepared.offlineTuple
-                if (offline != null && !confirmOffline(offline, prepared.version)) {
-                    LauncherLog.debug("Offline compat fallback declined")
-                    return@launch
-                }
                 if (offline != null) OfflineGuard.beforeLaunch(this@LauncherActivity, offline)
 
                 LauncherLog.log("Starting the game")
