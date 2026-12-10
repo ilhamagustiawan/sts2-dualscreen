@@ -243,8 +243,12 @@ the user's own copy and never leave it.
   launcher kills them.
 - **What is rebuilt.** An image is valid only against the exact assemblies
   it was compiled with, so one key (every staged DLL's name, size and time,
-  plus the toolchain) covers them all. A new key, after a game update or a
-  new APK, deletes every image and compiles again. Within a key the work
+  plus the toolchain) covers them all. A new key, after a game update or an
+  APK that changes a runtime DLL, deletes every image and compiles again.
+  The app's own `STS2Mobile.dll` and `STS2DualScreen.dll` have a key of
+  their own (`files/aot/own.txt`): nothing references them, so an APK that
+  changes only them rebuilds only them. Staging rewrites only DLLs whose
+  bytes changed, so the others keep their key. Within a key the work
   resumes: `files/aot/built.txt` lists what was tried.
 - **Patched methods.** The assemblies the game's patches touch compile with
   `-O=-inline`, as `make aot` does, and the images' code is made writable for

@@ -7,8 +7,10 @@
 //
 // An image is only valid against the exact assemblies it was compiled with,
 // so one key covers them all: any staged DLL that changes (an update, a new
-// APK) or a new toolchain deletes every image and starts over. Within a key
-// the work resumes: files/aot/built.txt lists the assemblies already tried.
+// APK) or a new toolchain deletes every image and starts over. The app's own
+// assemblies are the exception: nothing else references them, so they have
+// a key of their own, and a new APK rebuilds only them. Within a key the
+// work resumes: files/aot/built.txt lists the assemblies already tried.
 // Whatever fails stays on the JIT, as without AOT.
 
 package dev.sts2ds.launcher
@@ -26,9 +28,13 @@ object AotBuild {
     private const val IMAGE_SUFFIX = ".so"
     private const val PART_SUFFIX = ".part"
     private const val BUILT_FILE = "built.txt"
+    private const val OWN_FILE = "own.txt"
 
     /** The compiler's answer for the Windows native DLLs the depot carries: not IL. */
     private const val NOT_IL = "Can not open image"
+
+    /** The app's own assemblies: the entry and the bottom screen. No other assembly references them. */
+    private val OWN = setOf("STS2Mobile.dll", "STS2DualScreen.dll")
 
     /** At most this many compiles at once: each holds its assembly's whole IR. */
     private const val MAX_JOBS = 6
@@ -54,16 +60,22 @@ object AotBuild {
         if (!toolchain.available) return false
         val work = File(context.filesDir, "aot")
         val builtFile = File(work, BUILT_FILE)
+        val ownFile = File(work, OWN_FILE)
         val dlls = publish.listFiles { f -> f.name.endsWith(DLL_SUFFIX) }.orEmpty().toList()
-        val key = key(dlls.map { Staged(it.name, it.length(), it.lastModified()) }, toolchain.version)
+        val staged = dlls.map { Staged(it.name, it.length(), it.lastModified()) }
+        val key = sharedKey(staged, toolchain.version)
+        val ownKey = ownKey(staged, key)
 
-        // A new key invalidates every image.
-        val built = readBuilt(builtFile, key)
+        // A new key invalidates every image; a new own key, only the app's.
+        var built = readBuilt(builtFile, key)
         if (built == null) {
             removeImages(publish)
             work.mkdirs()
             builtFile.writeText("$key\n")
+        } else if (!ownFile.isFile || ownFile.readText() != ownKey) {
+            built = forgetOwn(builtFile, key, publish)
         }
+        ownFile.writeText(ownKey)
         val todo = pending(dlls, built.orEmpty())
         if (todo.isEmpty()) return true
 
@@ -114,6 +126,24 @@ object AotBuild {
         }
         digest.update(toolchain.toByteArray())
         return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    /** The key of every assembly but the app's own. */
+    fun sharedKey(staged: List<Staged>, toolchain: String): String =
+        key(staged.filter { it.name !in OWN }, toolchain)
+
+    /** The key of the app's own assemblies, under [sharedKey]: they reference the rest. */
+    fun ownKey(staged: List<Staged>, sharedKey: String): String =
+        key(staged.filter { it.name in OWN }, sharedKey)
+
+    /** Deletes the app's own images and drops them from [record]; returns what is left. */
+    fun forgetOwn(record: File, key: String, publish: File): Set<String> {
+        val kept = readBuilt(record, key).orEmpty() - OWN
+        for (name in OWN) {
+            File(publish, name + IMAGE_SUFFIX).delete()
+        }
+        record.writeText((listOf(key) + kept).joinToString("\n", postfix = "\n"))
+        return kept
     }
 
     /** The assemblies tried under [key], or null when the record is for another key. */

@@ -53,4 +53,16 @@ class LaunchFilesTest {
         assertTrue(LaunchFiles.stagedFilesPresent(dir, listOf("a.dll", "b.dll"), allowEmpty = true))
         assertFalse(LaunchFiles.stagedFilesPresent(dir, emptyList()))
     }
+
+    @Test
+    fun sameContentComparesEveryByte() {
+        val file = tmp.newFile().apply { writeBytes(ByteArray(200_000) { it.toByte() }) }
+        val same = ByteArray(200_000) { it.toByte() }
+        val changed = same.copyOf().also { it[150_000] = 0 }
+
+        assertTrue(LaunchFiles.sameContent(same.inputStream(), file))
+        assertFalse(LaunchFiles.sameContent(changed.inputStream(), file))
+        assertFalse(LaunchFiles.sameContent(same.copyOf(100).inputStream(), file))
+        assertFalse(LaunchFiles.sameContent((same + 1).inputStream(), file))
+    }
 }

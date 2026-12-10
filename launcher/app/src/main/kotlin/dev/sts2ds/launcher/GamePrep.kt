@@ -33,7 +33,6 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
-import java.io.InputStream
 import java.security.MessageDigest
 import java.util.zip.ZipInputStream
 
@@ -513,6 +512,10 @@ object GamePrep {
         context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
 
     private fun copyAsset(context: Context, asset: String, dest: File) {
+        // An unchanged file keeps its date: AotBuild keys its images on it.
+        if (dest.isFile && context.assets.open(asset).use { LaunchFiles.sameContent(it, dest) }) {
+            return
+        }
         context.assets.open(asset).use { input -> writeAtomically(dest) { input.copyTo(it) } }
     }
 
@@ -535,31 +538,8 @@ object GamePrep {
         FileInputStream(src).use { input -> writeAtomically(dest) { input.copyTo(it) } }
     }
 
-    private fun sameContent(a: File, b: File): Boolean {
-        FileInputStream(a).use { x ->
-            FileInputStream(b).use { y ->
-                val bx = ByteArray(1 shl 16)
-                val by = ByteArray(1 shl 16)
-                while (true) {
-                    val nx = readFully(x, bx)
-                    val ny = readFully(y, by)
-                    if (nx != ny) return false
-                    if (nx <= 0) return true
-                    for (i in 0 until nx) if (bx[i] != by[i]) return false
-                }
-            }
-        }
-    }
-
-    private fun readFully(input: InputStream, buffer: ByteArray): Int {
-        var total = 0
-        while (total < buffer.size) {
-            val n = input.read(buffer, total, buffer.size - total)
-            if (n < 0) break
-            total += n
-        }
-        return total
-    }
+    private fun sameContent(a: File, b: File): Boolean =
+        FileInputStream(a).use { LaunchFiles.sameContent(it, b) }
 
     private fun writeAtomically(dest: File, write: (java.io.OutputStream) -> Unit) {
         dest.parentFile?.mkdirs()

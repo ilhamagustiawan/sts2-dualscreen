@@ -1,8 +1,10 @@
 package dev.sts2ds.launcher
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -24,6 +26,33 @@ class AotBuildTest {
     fun restagedAssemblyChangesKey() {
         val updated = game.copy(modified = 3_000)
         assertNotEquals(AotBuild.key(listOf(game, ours), "t1"), AotBuild.key(listOf(updated, ours), "t1"))
+    }
+
+    @Test
+    fun ownAssemblyChangesOnlyOwnKey() {
+        val updated = ours.copy(modified = 3_000)
+        val shared = AotBuild.sharedKey(listOf(game, ours), "t1")
+        assertEquals(shared, AotBuild.sharedKey(listOf(game, updated), "t1"))
+        assertNotEquals(AotBuild.ownKey(listOf(game, ours), shared), AotBuild.ownKey(listOf(game, updated), shared))
+    }
+
+    @Test
+    fun gameAssemblyChangesSharedKey() {
+        val updated = game.copy(modified = 3_000)
+        assertNotEquals(AotBuild.sharedKey(listOf(game, ours), "t1"), AotBuild.sharedKey(listOf(updated, ours), "t1"))
+    }
+
+    @Test
+    fun forgetOwnKeepsTheRest() {
+        val record = tmp.newFile("built.txt").apply { writeText("k1\nsts2.dll\nSTS2DualScreen.dll\nSTS2Mobile.dll\n") }
+        val publish = tmp.newFolder()
+        val image = File(publish, "STS2DualScreen.dll.so").apply { writeText("so") }
+        val kept = File(publish, "sts2.dll.so").apply { writeText("so") }
+
+        assertEquals(setOf("sts2.dll"), AotBuild.forgetOwn(record, "k1", publish))
+        assertEquals(setOf("sts2.dll"), AotBuild.readBuilt(record, "k1"))
+        assertFalse(image.exists())
+        assertTrue(kept.exists())
     }
 
     @Test
