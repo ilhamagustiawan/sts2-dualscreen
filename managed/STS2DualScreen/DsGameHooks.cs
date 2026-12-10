@@ -245,7 +245,7 @@ internal static class DsGameHooks
         if (MainMenuReady)
             return;
         MainMenuReady = true;
-        DsLog.Info("main menu ready; lower screen wakes");
+        DsLog.Info($"main menu ready {Time.GetTicksMsec()} ms after engine start; lower screen wakes");
         // The game starts in mouse mode until a pad is pressed; with a pad in
         // hand (the Thor always has one) the menu starts focused instead.
         Input.JoyConnectionChanged += (_, connected) =>

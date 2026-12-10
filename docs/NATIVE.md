@@ -1,7 +1,9 @@
 # Native code (AOT)
 
-Status: **planned, not started.** Nothing here ships yet; the game runs as it
-always has, its C# compiled by Mono's JIT as it goes.
+Status: **probing.** `make aot` builds images on a Mac and pushes them to a
+dev build on the device (see [Host AOT](#host-aot-make-aot)); the device run
+that answers questions 1 to 3 is next. Nothing ships: release builds run as
+they always have, their C# compiled by Mono's JIT as it goes.
 
 ## Why
 
@@ -65,6 +67,119 @@ is built.
    JIT code once warm; the win is in first use and start-up. Measure before
    building the on-device half.
 
+### Answers so far
+
+1. **Close enough, so far.** The runtime's `libmonosgen-2.0.so` is not the
+   published binary: it was rebuilt from 9.0.x source with another clang and
+   carries no commit stamp. But it reports 9.0.7.0, exports the same 1322
+   symbols, and expects AOT file format 186, as stock 9.0.7 does. Its class
+   library (`dotnet_bcl`) is the stock 9.0.7 one: all 169 framework
+   assemblies, `System.Private.CoreLib` included, are byte for byte those of
+   `Microsoft.NETCore.App.Runtime.Mono.android-arm64` 9.0.7, so their MVIDs
+   match. The compiler does not stamp images with its build string by
+   default, so the missing stamp does not matter. What is left: Mono
+   *asserts*, rather than refuses, when an image's alignment, trampoline
+   count or GC card table differ from its own. If the rebuild changed any of
+   these, the game aborts at the first image; `make aot-remove` undoes it.
+2. **Not by itself.** Mono looks for an assembly's image at
+   `<image name>.so`. The engine's Android preload hook (Godot's
+   `load_assembly_from_pck`) opens each assembly from memory under its bare
+   file name, so Mono asks the linker for `sts2.dll.so`, which searches only
+   the APK's native library directory. This host has no way to pass Mono an
+   AOT path either (`--aot-path` and `MONO_ENV_OPTIONS` only apply to
+   `mono_main`). Dev and debug builds therefore register a Mono dl fallback
+   (`mono_dl_fallback_register`) before the engine starts; when the linker
+   fails, it opens `<publish dir>/<name>.dll.so` instead. The first device
+   run confirms Mono then uses the images.
+3. Open until the device run (the Harmony self-test below).
+4. Not tried in this step.
+5. Open until measured.
+
+## Host AOT (`make aot`)
+
+For development, on the developer's own device. Images of the game's
+assemblies are made from the game: never commit them or put them in an APK.
+
+```bash
+make aot                          # every staged assembly, about 190
+make aot AOT_ONLY="STS2Mobile.dll STS2DualScreen.dll"
+make aot AOT_LLVM=1               # Mono's LLVM backend
+make aot AOT_LOG=1                # and Mono's AOT log, next launch on
+make aot-remove                   # delete the images: JIT only again
+```
+
+`tools/aot/make-aot.sh` needs a dev or debug build on adb that has launched
+the game once (so `GamePrep` has staged the assemblies). It:
+
+1. downloads `mono-aot-cross` 9.0.7 for the host from NuGet
+   (`Microsoft.NETCore.App.Runtime.AOT.<host>.Cross.android-arm64`) into
+   `.cache/aot`;
+2. pulls `files/.godot/mono/publish/arm64/*.dll` with `run-as`, and compiles
+   against those, the assemblies the device loads (an image is checked
+   against the GUID of every assembly it references);
+3. compiles each to assembly (`--aot=asmonly`, normal mode: the JIT stays for
+   what the image lacks), assembles it with the NDK's clang and links it with
+   `ld.lld -shared` into `<name>.dll.so`, all CPUs at once; native Windows
+   DLLs from the depot are skipped;
+4. pushes the images beside their DLLs.
+
+`GamePrep` never deletes or overwrites `*.dll.so`: it only removes game files
+it staged and `sts2*.dll`/`.json`. When it restages a changed DLL (a new APK,
+a game update), Mono refuses that DLL's old image ("doesn't match assembly")
+and JITs it; run `make aot` again.
+
+What the build logs (logcat tag `STS2DualScreen`), only when the publish dir
+holds images:
+
+- dev: at the main menu, `AOT: <n> of <m> images mapped; Harmony self-test
+  passed on AOT code`. Mapped means Mono kept the image (it unmaps those it
+  refuses), read from `/proc/self/maps`. The self-test patches a
+  `NoInlining` method of `STS2DualScreen.dll` with a Harmony postfix and
+  checks the result; "on AOT code" means the method's code was in the image.
+  A failure warns with the exception.
+- debug: also which images are mapped, and which not (yet).
+- with `AOT_LOG=1`: Mono's own log, tag `Mono`: `AOT: image '…' found`,
+  `… is unusable: <reason>`, and a line for every method it takes from an
+  image. Leave it off when measuring.
+
+### Testing on the device
+
+With the Thor on adb and a dev build installed (`make dev-apk`; installing it
+over the release build needs an uninstall first, which deletes the game files
+and local saves):
+
+1. Launch the game to the main menu once, then close it.
+2. Our assemblies first:
+   `make aot AOT_ONLY="STS2Mobile.dll STS2DualScreen.dll" AOT_LOG=1`.
+   Launch with `adb logcat -v time -s STS2DualScreen Mono DEBUG` running.
+   If it aborts at start, save the log and `make aot-remove`.
+3. Everything: `make aot AOT_LOG=1`, launch, play a fight.
+4. `make aot-remove`, launch: the AOT lines are gone and the game runs as
+   before.
+
+Send back the logs of steps 2 and 3, and from step 3 also
+`adb logcat -d | grep -i avc | grep -i sts2ds` (SELinux denials, such as
+`execmod`, if the self-test failed).
+
+### Measuring
+
+With the debug build (`make debug-apk`; it installs over the dev build), as
+in [PERFORMANCE.md](PERFORMANCE.md), with no `AOT_LOG`. For each of: no
+images (`make aot-remove`), `make aot`, `make aot AOT_LLVM=1`:
+
+1. Force-stop the app, `adb logcat -c`, then
+   `adb logcat -v time -s STS2DualScreen > aot-<case>.log`.
+2. Launch and wait for `main menu ready <ms> ms after engine start`: the
+   time to the main menu. Take it from three launches.
+3. Start the same run (same character, the first fight), play its first turn
+   and the next two fights.
+4. From the log: `hitch` lines in the first fight's first turn, the stats
+   lines' `hitches=` and frame maximum, and the hitches with no compiles or
+   GC counts, when new cards and enemies first appear (most of those are
+   JIT).
+
+Send back the three logs.
+
 ## Plan
 
 ### Probe
@@ -86,16 +201,8 @@ Done when each open question has a yes or no in this document.
 
 ### Host AOT, for development
 
-`make aot`: a script in `tools/aot/` that pulls the staged assemblies from a
-dev build (`run-as`), compiles each with the host's `mono-aot-cross` 9.0.7,
-links with the NDK, and pushes the images back. Like `make compat`, it works
-on the developer's own game files and nothing it makes is committed or put in
-an APK.
-
-Measure with the method in [PERFORMANCE.md](PERFORMANCE.md): time to the main
-menu, first fight's first turn, frame-time spikes on first sight of new cards
-and enemies, with and without images, and with LLVM on and off. Stop here if
-the gain is small.
+Built: [`make aot`](#host-aot-make-aot). Measure as described there; stop here
+if the gain is small.
 
 ### AOT images in the APK
 

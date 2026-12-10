@@ -20,6 +20,8 @@ public static class DsEntry
         // Particles are thinned on one screen too; Attach skips the rest.
         Callable.From(Attach).CallDeferred();
         Harmony = new Harmony("dev.sts2ds.dualscreen");
+        // Only when `make aot` pushed images (docs/NATIVE.md).
+        DsAotProbe.Apply(Harmony);
         // Startup optimizations, restyled loading screen, and animation safety net
         // run on single- and dual-screen configs alike.
         DsStartup.Apply(Harmony);

@@ -47,6 +47,9 @@ object GamePrep {
     /** Names of the game files staged in publish last time. */
     private const val GAME_FILES_KEY = "game_files"
 
+    /** Left by `make aot AOT_LOG=1`: turns on Mono's AOT log. */
+    private const val MONO_AOT_LOG_FLAG = "mono_aot_log"
+
     /** Written by the game side (DsAnimWarmup) while a fight's animation warmup runs. */
     private const val ANIM_WARMUP_MARKER = "dualscreen_anim_warmup.running"
 
@@ -65,6 +68,10 @@ object GamePrep {
     class NotReady(message: String) : IOException(message)
 
     fun gameDir(context: Context): File = DepotLocation.gameDir(context)
+
+    /** Where the engine loads every managed assembly from. */
+    @JvmStatic
+    fun publishDir(context: Context): File = File(context.filesDir, ".godot/mono/publish/arm64")
 
     /** True when a depot that looks bootable is on the device. */
     fun hasGame(context: Context): Boolean {
@@ -135,7 +142,7 @@ object GamePrep {
         LauncherLog.log("Game $version (sts2.dll ${dllSha.take(12)}) → compat ${compat.packId}/${compat.targetId}")
 
         progress("Staging assemblies…")
-        val publish = File(files, ".godot/mono/publish/arm64")
+        val publish = publishDir(context)
         publish.mkdirs()
         val bclStamp = "${BuildConfig.VERSION_CODE}:${BuildConfig.VERSION_NAME}:${apkStamp(context)}"
         val bclNames = context.assets.list("dotnet_bcl").orEmpty().filter { it != "STS2Mobile.dll" }
@@ -480,6 +487,13 @@ object GamePrep {
             Os.setenv("TMP", tmp.absolutePath, true)
             Os.setenv("TEMP", tmp.absolutePath, true)
             System.setProperty("java.io.tmpdir", tmp.absolutePath)
+            // Mono's AOT log (logcat tag Mono): which images it found, used
+            // or refused (docs/NATIVE.md). It logs every method too, so only
+            // when `make aot AOT_LOG=1` asked for it, never while measuring.
+            if (BuildConfig.DEBUG && File(files, MONO_AOT_LOG_FLAG).isFile) {
+                Os.setenv("MONO_LOG_LEVEL", "debug", true)
+                Os.setenv("MONO_LOG_MASK", "aot", true)
+            }
         } catch (e: Exception) {
             LauncherLog.warn("Could not set runtime environment: ${e.message}")
         }

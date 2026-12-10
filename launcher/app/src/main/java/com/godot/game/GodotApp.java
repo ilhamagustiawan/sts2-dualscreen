@@ -28,6 +28,7 @@ import org.json.JSONObject;
 
 import dev.sts2ds.R;
 import dev.sts2ds.dualscreen.DualScreenController;
+import dev.sts2ds.launcher.AotImages;
 import dev.sts2ds.launcher.Backdrop;
 import dev.sts2ds.launcher.GamePrep;
 import dev.sts2ds.launcher.GameSettingsFile;
@@ -97,6 +98,7 @@ public class GodotApp extends GodotActivity {
             finish();
             return;
         }
+        AotImages.install(GamePrep.publishDir(this));
         try {
             FMOD.init(this);
         } catch (Throwable t) {

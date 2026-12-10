@@ -13,6 +13,10 @@
 #   make debug-apk   build dist/sts2-dualscreen-<version>-debug.apk (dev plus debug logging)
 #   make install-debug   adb install that
 #   make dev       dev-apk + install-dev + launch + follow the log
+#   make aot       AOT-compile the assemblies a dev build staged on the device
+#                  and push the images (AOT_ONLY="a.dll b.dll", AOT_LLVM=1,
+#                  AOT_LOG=1);
+#                  make aot-remove deletes them (docs/NATIVE.md)
 #   make test      unit tests
 #   make logcat    follow the app's log
 
@@ -39,7 +43,7 @@ GODOT_AAR_STOCK := .cache/runtime/$(RUNTIME_TAG)/godot-4.5.1.stable.aar
 GODOT_INPUT := tools/runtime/godot-input
 ANDROID_JAR := $(ANDROID_HOME)/platforms/android-35/android.jar
 
-.PHONY: setup runtime compat managed apk install dev-apk install-dev debug-apk install-debug dev test test-runtime clean logcat
+.PHONY: setup runtime compat managed apk install dev-apk install-dev debug-apk install-debug dev aot aot-remove test test-runtime clean logcat
 
 setup:
 	./tools/setup-mac.sh
@@ -107,6 +111,12 @@ logcat:
 dev: dev-apk install-dev
 	adb shell am start -n $(PACKAGE)/dev.sts2ds.launcher.LauncherActivity
 	$(MAKE) logcat
+
+aot:
+	./tools/aot/make-aot.sh
+
+aot-remove:
+	./tools/aot/make-aot.sh remove
 
 test: launcher/local.properties test-runtime
 	cd launcher && ./gradlew --no-daemon -q testReleaseUnitTest
