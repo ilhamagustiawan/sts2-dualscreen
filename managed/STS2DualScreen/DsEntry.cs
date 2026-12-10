@@ -32,6 +32,7 @@ public static class DsEntry
         DsLoadingDetail.Apply(Harmony);
         DsAnimWarmup.Apply(Harmony);
         DsUploadWarmup.Apply(Harmony);
+        DsPowerIcons.Apply(Harmony);
         DsShakeGuard.Apply(Harmony);
         DsCompatMaterials.Apply(Harmony);
         DsBootCover.Apply(Harmony);

@@ -76,6 +76,11 @@ how to measure.
   to full size. Grown later by the game's threaded preload, it sometimes
   aborted the engine (`Index p_index = 1 is out of bounds` under
   `CompressedTexture2D::load`).
+- **Power icons preloaded.** Every power's big icon (some 320, 64 KB each)
+  joins the run's asset set, loaded in the background as a run starts and
+  kept through each room (`preload_power_icons`). Otherwise the effect a
+  card plays as it applies a power loaded the icon on the game thread, the
+  first time in each room ("Asset not cached: res://images/powers/...").
 - **Garbage collection as upstream.** Mono runs with its own collector
   settings and finalizer thread: no nursery size, no forced collection
   between rooms, no finalizer redirect. Each was tried here and dropped;
@@ -126,13 +131,14 @@ or the game's `settings.save`.
 
 The launcher rewrites `dualscreen.json` on every launch.
 `files/dualscreen_overrides.json`, if present, is laid over it (same keys; it
-wins). It can force any key above, and also takes three that have no setting:
+wins). It can force any key above, and also takes four that have no setting:
 
 | Key | Default | Range |
 |---|---|---|
 | `combat_motion_fps` | 15 | 10–60 |
 | `canvas_scale` | 1.3 | 1–2 |
 | `upload_warmup` | true | true/false |
+| `preload_power_icons` | true | true/false |
 
 The development build (`make dev-apk`) is debuggable, so it can be pushed with
 `run-as`:
