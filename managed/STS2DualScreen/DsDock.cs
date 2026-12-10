@@ -5,9 +5,7 @@ using Godot;
 namespace STS2DualScreen;
 
 // A set of tabs, drawn in its own small viewport so that its motion never
-// costs a full-screen capture: the strip along the bottom edge (the combat
-// piles), or a plate in a top corner (the map, the deck), as the game puts
-// its own buttons. DsDockSet treats them as one dock.
+// costs a full-screen capture: the strip along the bottom edge.
 //
 // Each tab is the game's icon over its localized name, styled and moving as
 // the game's own buttons do: the settings tabs' selected/unselected look
@@ -17,32 +15,23 @@ namespace STS2DualScreen;
 // the deck button's rocking while its screen is open. A gold marker slides to
 // the selected tab and breathes. In a fight the selected tab's rock and the
 // marker's breath play once as the tab is selected, then rest.
-internal enum DockShape
-{
-    Strip,
-    CornerLeft,
-    CornerRight,
-}
-
 internal sealed class DsDock
 {
-    /// <summary>A corner plate's viewport, in canvas units: the plate and room for its shadow.</summary>
-    public static readonly Vector2 CornerSize = new(250f, CornerHeight);
-    private const float CornerHeight = 202f;
-    private const float CornerShadow = 12f;
-
-    /// <summary>How far a corner plate reaches down the pages, in canvas units.</summary>
-    public const float CornerPlateHeight = CornerHeight - CornerShadow;
-
     private const float IconSize = 105f;
     private const float BadgeSize = 58f;
     private const int LabelFont = 42;
     private const int LabelFontNoIcon = 58;
+    private const int LabelFontMin = 26;
     private const int BadgeFont = 34;
     private const float LabelTop = -60f;
     private const float LabelBottom = -5f;
     private const float SelectedScale = 1.1f;
     private const float UnselectedScale = 0.95f;
+
+    // The game's exhaust octagon is dark purple, made to sit under its pink
+    // count over the fight. On the dock's near-black, dimmed, it vanishes:
+    // its brightness is lifted (the hsv shader's v goes past 1).
+    private static readonly Dictionary<string, float> IconGain = new() { ["exhaust"] = 2.5f };
 
     private static readonly Dictionary<string, (string Table, string Key, string Fallback)> TitleKeys = new()
     {
@@ -77,7 +66,6 @@ internal sealed class DsDock
     }
 
     private readonly Control _root;
-    private readonly DockShape _shape;
     private readonly Action<string> _onPressed;
     private readonly Dictionary<string, Tab> _tabs = new();
     private readonly Panel _marker;
@@ -90,30 +78,19 @@ internal sealed class DsDock
     private readonly Callable _flushCounts;
     private bool _flushQueued;
 
-    public DsDock(Control root, string[] tabs, Action<string> onPressed, DockShape shape = DockShape.Strip)
+    public DsDock(Control root, string[] tabs, Action<string> onPressed)
     {
         _root = root;
-        _shape = shape;
         _onPressed = onPressed;
         _flushCounts = Callable.From(FlushCounts);
 
         var row = new HBoxContainer { Name = "Tabs", MouseFilter = Control.MouseFilterEnum.Pass };
         row.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         row.AddThemeConstantOverride("separation", 8);
-        if (shape == DockShape.Strip)
-        {
-            BuildStrip();
-            row.OffsetLeft = 12;
-            row.OffsetRight = -12;
-            row.OffsetTop = 4;
-        }
-        else
-        {
-            var plate = BuildPlate(shape == DockShape.CornerLeft);
-            row.OffsetLeft = plate.OffsetLeft + 6;
-            row.OffsetRight = plate.OffsetRight - 6;
-            row.OffsetBottom = plate.OffsetBottom - 10;
-        }
+        BuildStrip();
+        row.OffsetLeft = 12;
+        row.OffsetRight = -12;
+        row.OffsetTop = 4;
         _root.AddChild(row);
         foreach (var key in tabs)
         {
@@ -166,33 +143,6 @@ internal sealed class DsDock
         rim.SetAnchorsPreset(Control.LayoutPreset.TopWide);
         rim.OffsetBottom = 2;
         _root.AddChild(rim);
-    }
-
-    // Over the pages, in a transparent viewport: the strip's colours on a
-    // plate hung from the screen's corner, its free corner rounded and
-    // rimmed in gold, with a soft shadow on the page.
-    private Control BuildPlate(bool left)
-    {
-        var style = new StyleBoxFlat
-        {
-            BgColor = new Color(0.09f, 0.078f, 0.066f, 0.94f),
-            BorderColor = DsStyle.Gold with { A = 0.45f },
-            ShadowColor = new Color(0f, 0f, 0f, 0.5f),
-            ShadowSize = (int)CornerShadow,
-        };
-        style.BorderWidthBottom = 2;
-        style.BorderWidthLeft = left ? 0 : 2;
-        style.BorderWidthRight = left ? 2 : 0;
-        style.CornerRadiusBottomLeft = left ? 0 : 22;
-        style.CornerRadiusBottomRight = left ? 22 : 0;
-        var plate = new Panel { Name = "Plate", MouseFilter = Control.MouseFilterEnum.Ignore };
-        plate.AddThemeStyleboxOverride("panel", style);
-        plate.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-        plate.OffsetBottom = -CornerShadow;
-        plate.OffsetLeft = left ? 0 : CornerShadow;
-        plate.OffsetRight = left ? -CornerShadow : 0;
-        _root.AddChild(plate);
-        return plate;
     }
 
     public bool Has(string key) => _tabs.ContainsKey(key);
@@ -330,6 +280,7 @@ internal sealed class DsDock
             DsStyle.Click();
             _onPressed(key);
         };
+        button.Resized += () => FitLabel(tab);
         Layout(tab);
         return tab;
     }
@@ -347,6 +298,22 @@ internal sealed class DsDock
         label.OffsetTop = hasIcon ? LabelTop : 0;
         label.OffsetBottom = hasIcon ? LabelBottom : 0;
         label.AddThemeFontSizeOverride("font_size", hasIcon ? LabelFont : LabelFontNoIcon);
+        FitLabel(tab);
+    }
+
+    // Five tabs share the strip: a long name ("Exhausted Cards") shrinks
+    // until it fits its tab rather than being clipped.
+    private static void FitLabel(Tab tab)
+    {
+        var label = tab.Label;
+        var width = tab.Button.Size.X;
+        var font = label.GetThemeFont("font");
+        if (width <= 0 || font == null)
+            return;
+        var size = tab.Icon.Texture != null ? LabelFont : LabelFontNoIcon;
+        while (size > LabelFontMin && font.GetStringSize(label.Text, HorizontalAlignment.Left, -1, size).X > width)
+            size -= 2;
+        label.AddThemeFontSizeOverride("font_size", size);
     }
 
     // ── what the game tells it ─────────────────────────────────────────────
@@ -369,6 +336,7 @@ internal sealed class DsDock
         foreach (var tab in _tabs.Values)
         {
             tab.Label.AddThemeFontOverride("font", font);
+            FitLabel(tab);
             tab.BadgeLabel?.AddThemeFontOverride("font", font);
             tab.BadgeOld?.AddThemeFontOverride("font", font);
         }
@@ -382,6 +350,7 @@ internal sealed class DsDock
             var (table, locKey, fallback) = TitleKeys[key];
             tab.Title = DsStyle.Loc(table, locKey, fallback);
             tab.Label.Text = tab.Title;
+            FitLabel(tab);
         }
     }
 
@@ -608,7 +577,7 @@ internal sealed class DsDock
         var scale = Vector2.One * (selected ? SelectedScale : UnselectedScale);
         var color = selected ? DsStyle.Cream : DsStyle.HalfCream;
         var s = selected ? 1f : 0.3f;
-        var v = selected ? 1f : 0.55f;
+        var v = (selected ? 1f : 0.55f) * IconGain.GetValueOrDefault(tab.Key, 1f);
         var modulate = tab.Enabled ? Colors.White : DsStyle.Disabled;
         // Without the shader, brightness alone.
         var iconModulate = tab.Hsv != null ? Colors.White : new Color(v, v, v);
@@ -683,8 +652,7 @@ internal sealed class DsDock
         }
         var origin = _root.GetGlobalRect().Position;
         var width = rect.Size.X * 0.56f;
-        var bottom = _shape == DockShape.Strip ? _root.Size.Y : _root.Size.Y - CornerShadow;
-        var position = new Vector2(rect.Position.X - origin.X + (rect.Size.X - width) / 2, bottom - 12);
+        var position = new Vector2(rect.Position.X - origin.X + (rect.Size.X - width) / 2, _root.Size.Y - 12);
         var size = new Vector2(width, 6);
         DsStyle.Kill(ref _markerMove);
         if (!animate || !shown || _marker.Size.X <= 0)
@@ -814,8 +782,8 @@ internal sealed class DsDock
         };
 }
 
-/// <summary>The strip and the corner plates, as one dock: one selection, and
-/// the game's news for a tab goes to whichever holds it.</summary>
+/// <summary>The docks as one: one selection, and the game's news for a tab
+/// goes to whichever holds it.</summary>
 internal sealed class DsDockSet
 {
     private readonly DsDock[] _docks;

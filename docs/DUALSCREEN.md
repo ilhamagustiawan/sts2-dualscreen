@@ -13,7 +13,7 @@ bottom screen is not a Godot window at all:
 2. Its surface goes to `libsts2ds.so` as an `ANativeWindow`.
 3. `DsBottomScreen` (C#) renders the lower-screen UI into `SubViewport`s sized
    to that surface, with a canvas 1.3× the panel so the game's 1080p UI stays
-   readable: the pages, the dock strip and the two corner tabs, each captured
+   readable: the pages and the dock strip, each captured
    on its own (`DsCapture`) and only when due (see "Capture pipeline").
 4. Touches on the surface are queued natively and drained by C# each frame,
    then pushed into the SubViewport as mouse events in canvas coordinates. On
@@ -27,7 +27,8 @@ bottom screen is not a Godot window at all:
    events (`Window.WindowInput`) are only noted, to tell a controller press
    from a touch.
 
-The tab bar is docked along the bottom edge of the lower screen.
+The tab bar is docked along the bottom edge of the lower screen: Map, Draw,
+Discard, Exhaust, Deck. On the map, the legend sits in the top-right corner.
 
 ## Capture pipeline
 
@@ -52,7 +53,7 @@ The tab bar is docked along the bottom edge of the lower screen.
 - **Native side.** With `present_thread` on (the default), the callback's
   only work is one copy into a mailbox; a thread in libsts2ds compares the
   frame with what that part last drew, in bands of 16 rows, composes the
-  changed bands (and the corner overlays) into a shadow of the surface, locks
+  changed bands into a shadow of the surface, locks
   the window for just the changed rows and posts once per game frame. Off,
   the same runs on the game's thread inside the call. A new or destroyed
   surface (`nativeSetSurface`) waits for a post in progress, so a destroyed

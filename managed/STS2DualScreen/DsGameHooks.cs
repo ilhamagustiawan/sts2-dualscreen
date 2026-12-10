@@ -1093,10 +1093,10 @@ internal static class DsGameHooks
 
     // The drawing tools, larger, growing toward the middle of the map from
     // whichever edge or corner they sit at. The legend keeps the game's size
-    // and is tucked into the bottom-right corner, where it covers the least
-    // of the map, and lifted above anything it would sit on: the tools, and
-    // any button of the screen's own there (the beta's share button, for
-    // one), found by kind rather than by name. The open/close tweens fade
+    // and is tucked into the top-right corner, clear of the tools and share
+    // button at the bottom, and dropped below anything it would sit on: the
+    // tools, and any button of the screen's own there, found by kind rather
+    // than by name. The open/close tweens fade
     // both and slide the legend along x to MapLegendX, which points at that
     // corner too; they never touch y or scale.
     private static bool _mapToolsLogged;
@@ -1122,21 +1122,21 @@ internal static class DsGameHooks
         if (toolsRect is { } toolsArea)
             obstacles.Add(("tools", toolsArea));
         var x = LegendX(map, legend);
-        var bottom = map.Size.Y - LegendMargin;
-        // Each lift can land it on another obstacle; one pass per obstacle settles it.
+        var top = LegendMargin;
+        // Each drop can land it on another obstacle; one pass per obstacle settles it.
         for (var pass = 0; pass <= obstacles.Count; pass++)
         {
-            var rect = new Rect2(x, bottom - legend.Size.Y, legend.Size);
-            var hit = obstacles.Where(o => o.Rect.Intersects(rect)).Select(o => o.Rect.Position.Y).DefaultIfEmpty(float.NaN).Min();
+            var rect = new Rect2(x, top, legend.Size);
+            var hit = obstacles.Where(o => o.Rect.Intersects(rect)).Select(o => o.Rect.End.Y).DefaultIfEmpty(float.NaN).Max();
             if (float.IsNaN(hit))
                 break;
-            bottom = hit - LegendMargin;
+            top = hit + LegendMargin;
         }
-        legend.Position = new Vector2(x, Math.Max(LegendMargin, bottom - legend.Size.Y));
+        legend.Position = new Vector2(x, Math.Min(top, map.Size.Y - LegendMargin - legend.Size.Y));
         if (!_mapToolsLogged)
         {
             _mapToolsLogged = true;
-            DsLog.Debug($"map {map.Size}: legend size {legend.Size} now bottom-right at y={legend.Position.Y:F0}, avoiding "
+            DsLog.Debug($"map {map.Size}: legend size {legend.Size} now top-right at y={legend.Position.Y:F0}, avoiding "
                 + (obstacles.Count == 0 ? "nothing" : string.Join(", ", obstacles.Select(o => $"{o.Name} {o.Rect}"))));
         }
     }
@@ -1440,9 +1440,8 @@ internal static class DsGameHooks
 
     private static readonly string[] CombatTabs = { "draw", "discard", "exhaust" };
 
-    // In combat the pile tabs light up (exhaust once it has a card, as the
-    // game shows its button); out of it they dim and lose their counts. The
-    // dock's idle loops calm down for the fight (DsDock.SetCombat).
+    // In combat the pile tabs light up; out of it they dim and lose their
+    // counts. The dock's idle loops calm down for the fight (DsDock.SetCombat).
     private static void SetCombatTabs(bool inCombat)
     {
         if (DsBottomScreen.Instance?.Dock is not { } dock)
@@ -1450,7 +1449,7 @@ internal static class DsGameHooks
         dock.SetCombat(inCombat);
         foreach (var tab in CombatTabs)
         {
-            dock.SetEnabled(tab, inCombat && tab != "exhaust");
+            dock.SetEnabled(tab, inCombat);
             if (!inCombat)
                 dock.SetCount(tab, -1);
         }
@@ -1470,8 +1469,6 @@ internal static class DsGameHooks
         if (DsBottomScreen.Instance?.Dock is not { } dock || !ButtonCount.TryRead(button, out var count))
             return;
         dock.SetCount(tab, count);
-        if (tab == "exhaust")
-            dock.SetEnabled(tab, count > 0);
     }
 
     private static void DeckButtonInitializePostfix(object player)
@@ -2493,7 +2490,7 @@ internal static class DsGameHooks
     // Made for a full screen under the top bar: the grid starts below where
     // the bar would be, and fades cards to black at its top and bottom
     // edges. Down here that is a black band over the cards; drop both, and
-    // start it below the corner tabs instead. The caption box stays only
+    // start it at the top instead. The caption box stays only
     // where there is a caption (none for the deck).
     private static void FitPileChrome(Node pileScreen)
     {
@@ -2501,7 +2498,7 @@ internal static class DsGameHooks
         {
             if (grid.GetNodeOrNull("BorderGradient") is CanvasItem gradient)
                 gradient.Visible = false;
-            grid.OffsetTop = DsDock.CornerPlateHeight / PileScale;
+            grid.OffsetTop = 0;
             AccessTools.Method(grid.GetType(), "ReflowColumns")?.Invoke(grid, null);
         }
         if (pileScreen.GetNodeOrNull("BottomText") is CanvasItem caption
