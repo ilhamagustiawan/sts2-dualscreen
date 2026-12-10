@@ -45,6 +45,17 @@ internal static class DsAotProbe
         if (_present.Length == 0)
             return;
 
+        // The compat pack has loaded more images by path since the entry shim
+        // unlocked them; ours patch next.
+        try
+        {
+            DsNative.AotUnlock();
+        }
+        catch (Exception ex)
+        {
+            DsLog.Warn($"AOT: images not unlocked, Harmony patches on them will crash: {ex.Message}");
+        }
+
         if (File.Exists(Path.Combine(DsPaths.FilesDir, SelfTestFlag)))
             _selfTest = SelfTest(harmony);
 
@@ -68,7 +79,9 @@ internal static class DsAotProbe
 
     private static void Report()
     {
-        DsLog.Info($"AOT: Harmony patches in {PatchedAssemblies()} (keep these out of make aot)");
+        DsLog.Info($"AOT: Harmony patches in {PatchedAssemblies()} (make aot: AOT_NOINLINE)");
+        if (InlineCandidates() is { Length: > 0 } inlined)
+            DsLog.Info($"AOT: patched methods small enough to inline: {inlined}");
         var mapped = MappedImages();
         var used = _present.Where(mapped.ContainsKey).ToList();
         var unused = _present.Where(name => !mapped.ContainsKey(name)).ToList();
@@ -127,6 +140,17 @@ internal static class DsAotProbe
             .GroupBy(method => method.Module.Name)
             .OrderByDescending(group => group.Count())
             .Select(group => $"{group.Key} {group.Count()}"));
+
+    // Mono inlines bodies of up to this many IL bytes.
+    private const int InlineLimit = 20;
+
+    // Patched methods that AOT code compiled with inlining may hold
+    // inlined copies of, which a detour misses: "Type.Method 12", ...
+    private static string InlineCandidates() =>
+        string.Join(", ", Harmony.GetAllPatchedMethods()
+            .Select(method => (method, size: method.GetMethodBody()?.GetILAsByteArray()?.Length ?? int.MaxValue))
+            .Where(entry => entry.size <= InlineLimit)
+            .Select(entry => $"{entry.method.Module.Name}:{entry.method.DeclaringType?.Name}.{entry.method.Name} {entry.size}"));
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static int ProbeTarget(int value) => value + 1;

@@ -77,10 +77,10 @@ is built.
    assemblies, `System.Private.CoreLib` included, are byte for byte those of
    `Microsoft.NETCore.App.Runtime.Mono.android-arm64` 9.0.7, so their MVIDs
    match. The compiler does not stamp images with its build string by
-   default, so the missing stamp does not matter. What is left: Mono
-   *asserts*, rather than refuses, when an image's alignment, trampoline
-   count or GC card table differ from its own. If the rebuild changed any of
-   these, the game aborts at the first image; `make aot-remove` undoes it.
+   default, so the missing stamp does not matter. On the Thor, Mono takes
+   all 200 images and none of its asserts fire. One link flag matters: lld
+   relaxes `adrp`+`add` into `nop`+`adr` in the PLT entries, which Mono
+   rewrites at run time and asserts on, so images link with `--no-relax`.
 2. **Not by itself.** Mono looks for an assembly's image at
    `<image name>.so`. The engine's Android preload hook (Godot's
    `load_assembly_from_pck`) opens each assembly from memory under its bare
@@ -89,11 +89,22 @@ is built.
    AOT path either (`--aot-path` and `MONO_ENV_OPTIONS` only apply to
    `mono_main`). Dev and debug builds therefore register a Mono dl fallback
    (`mono_dl_fallback_register`) before the engine starts; when the linker
-   fails, it opens `<publish dir>/<name>.dll.so` instead. The first device
-   run confirms Mono then uses the images.
-3. Open until the device run (the Harmony self-test below).
+   fails, it opens `<publish dir>/<name>.dll.so` instead. Assemblies loaded
+   by path (CoreLib, the compat pack) get their image from Mono directly.
+3. **Yes, once the code is writable.** MonoMod's Android backend writes a
+   detour straight into the method's code without `mprotect`, as Mono's JIT
+   code is writable; into an image's read-only text that write faults, and
+   the process dies a moment later with an unrelated-looking JNI abort. The
+   dev build makes each image's code segments RWX when it is mapped (the dl
+   fallback) and again before any Harmony patch (`ds_aot_unlock`, called by
+   the entry shim and the dual-screen layer). No SELinux denial on the Thor
+   (whose policy is permissive; an enforcing one may refuse `execmem` here).
+   A detour misses copies inlined into callers, so the assemblies the game's
+   patches touch compile with `-O=-inline` (`AOT_NOINLINE`).
 4. Not tried in this step.
-5. Open until measured.
+5. **Start-up, yes.** Main menu 10.3 s with no images, 8.3 s with all of
+   them (dev build, one launch each). Play is smoother but still hitches;
+   not yet measured with the debug build.
 
 ## Host AOT (`make aot`)
 
@@ -101,7 +112,7 @@ For development, on the developer's own device. Images of the game's
 assemblies are made from the game: never commit them or put them in an APK.
 
 ```bash
-make aot                          # every staged assembly, about 190
+make aot                          # every staged assembly, about 200
 make aot AOT_ONLY="STS2Mobile.dll STS2DualScreen.dll"
 make aot AOT_LLVM=1               # Mono's LLVM backend
 make aot AOT_LOG=1                # and Mono's AOT log, next launch on
@@ -131,12 +142,14 @@ and JITs it; run `make aot` again.
 What the build logs (logcat tag `STS2DualScreen`), only when the publish dir
 holds images:
 
-- dev: at the main menu, `AOT: <n> of <m> images mapped; Harmony self-test
-  passed on AOT code`. Mapped means Mono kept the image (it unmaps those it
-  refuses), read from `/proc/self/maps`. The self-test patches a
-  `NoInlining` method of `STS2DualScreen.dll` with a Harmony postfix and
-  checks the result; "on AOT code" means the method's code was in the image.
-  A failure warns with the exception.
+- dev: at the main menu, `AOT: <n> of <m> images mapped`. Mapped means Mono
+  kept the image (it unmaps those it refuses), read from `/proc/self/maps`.
+  Also which assemblies Harmony patched (the default `AOT_NOINLINE`), and the
+  patched methods small enough to be inlined.
+- with `AOT_SELFTEST=1`: the same line ends `Harmony self-test passed on AOT
+  code`. The self-test patches a `NoInlining` method of `STS2DualScreen.dll`
+  with a Harmony postfix and checks the result; "on AOT code" means the
+  method's code was in the image. A failure warns with the exception.
 - debug: also which images are mapped, and which not (yet).
 - with `AOT_LOG=1`: Mono's own log, tag `Mono`: `AOT: image '…' found`,
   `… is unusable: <reason>`, and a line for every method it takes from an

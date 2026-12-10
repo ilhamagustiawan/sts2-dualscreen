@@ -10,12 +10,23 @@
 //         fallback("sts2.dll.so")      -> dlopen("<publish>/sts2.dll.so")
 //
 // Any other name, or a missing image, returns NULL: Mono goes on as before.
+//
+// MonoMod on Android writes Harmony's detours straight into a method's code,
+// as Mono's JIT code is writable. An image's code is read-only file text, so
+// the write faults; each image's code is made writable once it is mapped.
+// Mono opens the images of assemblies loaded by path (CoreLib, the compat
+// pack) itself, without the fallback, so the dual-screen layer also calls
+// ds_aot_unlock before Harmony patches anything.
 
 #include <dlfcn.h>
+#include <link.h>
 #include <jni.h>
 #include <limits.h>
+#include <pthread.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <unistd.h>
 
 #define TAG "STS2DualScreen"
@@ -30,11 +41,73 @@ typedef void *(*mono_dl_fallback_register_fn)(mono_dl_load, mono_dl_symbol, mono
 #define MONO_LIB "libmonosgen-2.0.so"
 #define IMAGE_SUFFIX ".dll.so"
 
+#define MAX_IMAGES 512
+
 static char g_dir[PATH_MAX];
+static char g_real_dir[PATH_MAX];
+
+// Load addresses of images already unlocked: a second mprotect would need
+// SELinux's execmod once a page has been written.
+static ElfW(Addr) g_unlocked[MAX_IMAGES];
+static int g_unlocked_count;
+static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 
 static int is_image_name(const char *name) {
     size_t len = strlen(name), suffix = strlen(IMAGE_SUFFIX);
     return len > suffix && strcmp(name + len - suffix, IMAGE_SUFFIX) == 0;
+}
+
+static int is_unlocked(ElfW(Addr) base) {
+    for (int i = 0; i < g_unlocked_count; i++) {
+        if (g_unlocked[i] == base) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// Makes the code segments of one mapped library writable, still executable.
+static void unlock_code(const struct dl_phdr_info *info) {
+    uintptr_t page = (uintptr_t)getpagesize();
+    for (int i = 0; i < info->dlpi_phnum; i++) {
+        const ElfW(Phdr) *ph = &info->dlpi_phdr[i];
+        if (ph->p_type != PT_LOAD || !(ph->p_flags & PF_X)) {
+            continue;
+        }
+        uintptr_t start = (info->dlpi_addr + ph->p_vaddr) & ~(page - 1);
+        uintptr_t end = (info->dlpi_addr + ph->p_vaddr + ph->p_memsz + page - 1) & ~(page - 1);
+        if (mprotect((void *)start, end - start, PROT_READ | PROT_WRITE | PROT_EXEC) != 0) {
+            LOGW("AOT image %s code stays read-only; Harmony patches on it will crash", info->dlpi_name);
+        }
+    }
+}
+
+// dl_iterate_phdr callback: unlocks each image in the publish dir not yet
+// unlocked. The linker keeps real paths: "/data/data/<pkg>/...", where
+// filesDir says "/data/user/0/<pkg>/...".
+static int unlock_image(struct dl_phdr_info *info, size_t size, void *data) {
+    (void)size; (void)data;
+    const char *name = info->dlpi_name;
+    size_t dir = strlen(g_real_dir);
+    if (name == NULL || strncmp(name, g_real_dir, dir) != 0 || name[dir] != '/' || !is_image_name(name)) {
+        return 0;
+    }
+    if (is_unlocked(info->dlpi_addr) || g_unlocked_count == MAX_IMAGES) {
+        return 0;
+    }
+    g_unlocked[g_unlocked_count++] = info->dlpi_addr;
+    unlock_code(info);
+    return 0;
+}
+
+// From Mono's image loads on any thread and from the game thread.
+__attribute__((visibility("default"))) void ds_aot_unlock(void) {
+    if (g_real_dir[0] == '\0') {
+        return;
+    }
+    pthread_mutex_lock(&g_lock);
+    dl_iterate_phdr(unlock_image, NULL);
+    pthread_mutex_unlock(&g_lock);
 }
 
 // err is freed by Mono with its own allocator, so it stays NULL.
@@ -60,6 +133,7 @@ static void *load_image(const char *name, int flags, char **err, void *user_data
         LOGW("AOT image %s not mapped: %s", base, dlerror());
         return NULL;
     }
+    ds_aot_unlock();
     LOGD("AOT image %s mapped", base);
     return handle;
 }
@@ -85,6 +159,9 @@ Java_dev_sts2ds_launcher_AotImages_nativeInstall(JNIEnv *env, jclass cls, jstrin
         return JNI_FALSE;
     }
     snprintf(g_dir, sizeof g_dir, "%s", chars);
+    if (realpath(g_dir, g_real_dir) == NULL) {
+        g_real_dir[0] = '\0';
+    }
     (*env)->ReleaseStringUTFChars(env, dir, chars);
 
     void *mono = dlopen(MONO_LIB, RTLD_NOW);

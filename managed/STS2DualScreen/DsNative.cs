@@ -47,6 +47,12 @@ internal static unsafe class DsNative
 
     public static bool PresentThread(bool on) => ds_present_thread(on ? 1 : 0) == 1;
 
+    [DllImport(Lib, EntryPoint = "ds_aot_unlock")]
+    private static extern void ds_aot_unlock();
+
+    /// <summary>Makes the code of mapped AOT images writable for Harmony (aot.c).</summary>
+    public static void AotUnlock() => ds_aot_unlock();
+
     [DllImport(Lib, EntryPoint = "ds_stats")]
     private static extern void ds_stats(long* outStats);
 

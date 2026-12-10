@@ -19,10 +19,11 @@
 #   make aot-remove              delete every image on the device
 #
 #   AOT_JOBS   compiles at once (default: CPU count)
-#   AOT_SKIP   assemblies left to the JIT. Harmony patching a method whose code
-#              is in an image kills the process, so the default is those the
-#              game's patches touch (the dev build logs them at the main menu:
-#              "AOT: Harmony patches in ...").
+#   AOT_SKIP   assemblies left to the JIT (default: none)
+#   AOT_NOINLINE  assemblies compiled without inlining. Harmony detours a
+#              method's code; a copy inlined into a caller would skip the patch.
+#              The default is the assemblies the game's patches touch (the dev
+#              build logs them at the main menu: "AOT: Harmony patches in ...").
 #
 # An image is checked against the exact DLL it was made from; after a new APK
 # or game update restages one, Mono refuses its old image (run make aot again).
@@ -34,7 +35,7 @@ PACKAGE="dev.sts2ds"
 DEVICE_DIR="files/.godot/mono/publish/arm64"
 # Read by GamePrep before Mono starts; keep the name in step.
 LOG_FLAG="files/mono_aot_log"
-DEFAULT_SKIP="sts2.dll STS2AndroidPortCompat.dll 0Harmony.dll MonoMod.Utils.dll System.Private.CoreLib.dll"
+DEFAULT_NOINLINE="sts2.dll STS2AndroidPortCompat.dll 0Harmony.dll MonoMod.Utils.dll System.Private.CoreLib.dll"
 SELFTEST_FLAG="files/aot_selftest"
 TRIPLE="aarch64-linux-android"
 CACHE="$ROOT/.cache/aot"
@@ -88,9 +89,12 @@ if [[ "${1:-}" == "--one" ]]; then
   aot="asmonly,mtriple=$TRIPLE,outfile=$tmp/$name.s,temp-path=$tmp"
   flags=()
   objects=("$tmp/$name.o")
+  if [[ " ${AOT_NOINLINE-$DEFAULT_NOINLINE} " == *" $name "* ]]; then
+    flags+=(-O=-inline)
+  fi
   if [[ "${AOT_LLVM:-}" == 1 ]]; then
     aot="$aot,llvm,llvm-path=$CROSS,llvm-outfile=$tmp/$name.llvm.o"
-    flags=(--llvm)
+    flags+=(--llvm)
     objects+=("$tmp/$name.llvm.o")
   fi
 
@@ -175,7 +179,7 @@ if [[ -n "${AOT_ONLY:-}" ]]; then
   done
 else
   names=()
-  skip=" ${AOT_SKIP-$DEFAULT_SKIP} "
+  skip=" ${AOT_SKIP:-} "
   for dll in "$PUBLISH"/*.dll; do
     name="$(basename "$dll")"
     [[ "$skip" == *" $name "* ]] || names+=("$name")
