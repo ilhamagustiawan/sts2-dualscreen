@@ -9,16 +9,20 @@ namespace STS2DualScreen;
 
 /// <summary>
 /// Reports on the AOT images `make aot` pushed beside the assemblies
-/// (docs/NATIVE.md): whether Harmony can patch a method whose code is in one,
-/// and, at the main menu, which images Mono kept mapped. Mono unmaps an image
-/// it refuses, so /proc/self/maps tells what it uses whatever its own log says.
-/// Silent when the publish dir holds no image.
+/// (docs/NATIVE.md): at the main menu, which images Mono kept mapped and which
+/// assemblies Harmony patched, since a patch on AOT code kills the process.
+/// Mono unmaps an image it refuses, so /proc/self/maps tells what it uses
+/// whatever its own log says. With `make aot AOT_SELFTEST=1`, it also patches
+/// a method of ours to show whether Harmony works on AOT code. Silent when
+/// the publish dir holds no image.
 /// </summary>
 internal static class DsAotProbe
 {
     private const string ImageSuffix = ".dll.so";
     private const string OwnImage = "STS2DualScreen" + ImageSuffix;
     private const string MainMenuType = "MegaCrit.Sts2.Core.Nodes.Screens.MainMenu.NMainMenu";
+    // Left by `make aot AOT_SELFTEST=1`; keep the name in step.
+    private const string SelfTestFlag = "aot_selftest";
 
     // The self-test's patch adds this to the target's result.
     private const int ProbeInput = 1;
@@ -41,7 +45,8 @@ internal static class DsAotProbe
         if (_present.Length == 0)
             return;
 
-        _selfTest = SelfTest(harmony);
+        if (File.Exists(Path.Combine(DsPaths.FilesDir, SelfTestFlag)))
+            _selfTest = SelfTest(harmony);
 
         // Most assemblies are loaded by the time the menu shows.
         var ready = AccessTools.TypeByName(MainMenuType) is { } type ? AccessTools.Method(type, "_Ready") : null;
@@ -63,6 +68,7 @@ internal static class DsAotProbe
 
     private static void Report()
     {
+        DsLog.Info($"AOT: Harmony patches in {PatchedAssemblies()} (keep these out of make aot)");
         var mapped = MappedImages();
         var used = _present.Where(mapped.ContainsKey).ToList();
         var unused = _present.Where(name => !mapped.ContainsKey(name)).ToList();
@@ -71,7 +77,8 @@ internal static class DsAotProbe
             DsLog.Warn($"AOT: none of {_present.Length} images mapped; Mono refused or never looked (debug build: logcat tag Mono)");
             return;
         }
-        DsLog.Info($"AOT: {used.Count} of {_present.Length} images mapped; Harmony self-test {_selfTest}");
+        var selfTest = _selfTest == null ? "" : $"; Harmony self-test {_selfTest}";
+        DsLog.Info($"AOT: {used.Count} of {_present.Length} images mapped{selfTest}");
         DsLog.Debug($"AOT mapped: {string.Join(", ", used)}");
         if (unused.Count > 0)
             DsLog.Debug($"AOT not mapped (not loaded yet, or refused): {string.Join(", ", unused)}");
@@ -113,6 +120,13 @@ internal static class DsAotProbe
             return $"failed {where}";
         }
     }
+
+    // "sts2.dll 120, GodotSharp.dll 3": assemblies with patched methods, most first.
+    private static string PatchedAssemblies() =>
+        string.Join(", ", Harmony.GetAllPatchedMethods()
+            .GroupBy(method => method.Module.Name)
+            .OrderByDescending(group => group.Count())
+            .Select(group => $"{group.Key} {group.Count()}"));
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static int ProbeTarget(int value) => value + 1;

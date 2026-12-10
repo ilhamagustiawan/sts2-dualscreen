@@ -15,7 +15,7 @@
 #   make dev       dev-apk + install-dev + launch + follow the log
 #   make aot       AOT-compile the assemblies a dev build staged on the device
 #                  and push the images (AOT_ONLY="a.dll b.dll", AOT_LLVM=1,
-#                  AOT_LOG=1);
+#                  AOT_LOG=1, AOT_SELFTEST=1);
 #                  make aot-remove deletes them (docs/NATIVE.md)
 #   make test      unit tests
 #   make logcat    follow the app's log
