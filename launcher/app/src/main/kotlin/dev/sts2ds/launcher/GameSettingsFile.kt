@@ -222,6 +222,22 @@ class GameSettingsFile(val file: File) {
         }
 
         /**
+         * The game's Early Access notice: Proceed sets this in memory, and
+         * the game saves settings only on a clean exit, which Android never
+         * gives it. Marked seen every launch so it shows on the first run only.
+         */
+        const val KEY_SEEN_EA_DISCLAIMER = "seen_ea_disclaimer"
+
+        /** Returns whether the flag changed. */
+        fun markDisclaimerSeen(json: JSONObject): Boolean {
+            if (json.optBoolean(KEY_SEEN_EA_DISCLAIMER, false)) {
+                return false
+            }
+            json.put(KEY_SEEN_EA_DISCLAIMER, true)
+            return true
+        }
+
+        /**
          * The launcher's refresh mode after the compat pack's in-game "high
          * refresh rate" toggle: on means high; off undoes high and leaves 60 Hz
          * or system as they were.

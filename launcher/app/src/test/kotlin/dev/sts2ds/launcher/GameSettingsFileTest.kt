@@ -88,6 +88,15 @@ class GameSettingsFileTest {
     }
 
     @Test
+    fun earlyAccessDisclaimerIsMarkedSeen() {
+        // The game sets the flag in memory and saves it only on a clean exit.
+        val json = playerSettings().put(GameSettingsFile.KEY_SEEN_EA_DISCLAIMER, false)
+        assertTrue(GameSettingsFile.markDisclaimerSeen(json))
+        assertTrue(json.getBoolean(GameSettingsFile.KEY_SEEN_EA_DISCLAIMER))
+        assertFalse(GameSettingsFile.markDisclaimerSeen(json))
+    }
+
+    @Test
     fun combatCodeWarmupIsOnByDefault() {
         val json = playerSettings()
         GameSettingsFile.ensurePerformanceDefaults(json, firstTime = false)

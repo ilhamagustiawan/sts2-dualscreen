@@ -249,6 +249,7 @@ object GamePrep {
                 var changed = GameSettingsFile.ensurePerformanceDefaults(
                     json, firstTime, settings.combatCodeWarmup, settings.vfxPool,
                 )
+                changed = GameSettingsFile.markDisclaimerSeen(json) || changed
                 val high = refresh == SettingsStore.REFRESH_HIGH
                 if (json.opt(GameSettingsFile.KEY_HIGH_REFRESH) != high) {
                     json.put(GameSettingsFile.KEY_HIGH_REFRESH, high)
