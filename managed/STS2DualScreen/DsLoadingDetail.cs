@@ -24,7 +24,7 @@ internal static class DsLoadingDetail
     private const string OverlayType = "MegaCrit.Sts2.Core.Nodes.CommonUi.NLoadingOverlay";
     private const string CodePrewarmType = "STS2Mobile.Patches.AndroidStartupLoadingScreen";
     private const string CodePrewarmMethod = "PrewarmCombatHotPaths";
-    private const string StepCombatCode = "Compiling combat code";
+    private const string StepCombatCode = "Compiling combat code and effects";
     private const string LabelName = "DsLoadingDetail";
     private const string GameLabelPath = "%Label";
     private const int FontSize = 22;
@@ -36,8 +36,6 @@ internal static class DsLoadingDetail
     /// <summary>Where each startup step starts on the bar.</summary>
     public const float CommonShare = 0.6f;
     public const float CodeAt = 0.65f;
-    public const float EffectsAt = 0.7f;
-    public const float EffectsEnd = 0.9f;
     public const float GameplayAt = 0.92f;
     public const float MenusAt = 0.96f;
     /// <summary>No progress known.</summary>

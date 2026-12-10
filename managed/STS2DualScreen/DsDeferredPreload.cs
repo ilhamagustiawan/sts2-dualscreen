@@ -12,8 +12,8 @@ namespace STS2DualScreen;
 // left out: the launcher's boot cover ("Loading...") stays up instead until
 // the preload ends, its line naming each step (DsBootCover.HoldTop).
 //
-//   boot cover: Loading assets 312/790 -> Compiling combat code
-//            -> Rendering combat effects -> ... -> lifted, menu usable
+//   boot cover: Loading assets 312/790 -> Compiling combat code and effects
+//            -> ... -> lifted, menu usable
 //
 // With the game's own preload on, the game is already loading those sets in
 // its 'Common' session, so the second pass only competes with it (some 10 s

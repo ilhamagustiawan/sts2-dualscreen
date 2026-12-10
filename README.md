@@ -94,7 +94,12 @@ make dev       # dev-apk, install, launch, follow the log
 make debug-apk # → dist/sts2-dualscreen-<version>-debug.apk, dev plus per-event detail
 make logcat    # follow the log
 make compat COMPAT_REF=<dir with sts2.dll>   # rebuild the game's compat target with the VFX pool
+make aot       # AOT-compile the assemblies staged on the device; make aot-remove undoes it
 ```
+
+`make aot` is an experiment: it compiles the device's managed assemblies
+ahead of time with Mono's `mono-aot-cross` (downloaded from NuGet) and pushes
+the images to a dev or debug build. See [docs/NATIVE.md](docs/NATIVE.md).
 
 The dev and debug builds are debuggable, so `adb shell run-as dev.sts2ds`
 reaches the app's files (logs, saves, `dualscreen_overrides.json`). They share

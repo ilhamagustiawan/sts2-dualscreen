@@ -57,6 +57,7 @@ public static class ModEntry
         if (_applied)
             return;
         _applied = true;
+        UnlockAotImages();
         try
         {
             unsafe
@@ -77,6 +78,23 @@ public static class ModEntry
         catch (Exception e)
         {
             Log($"dual screen failed to start, continuing single-screen: {e}");
+        }
+    }
+
+    // Makes the code of AOT images (docs/NATIVE.md) writable for Harmony.
+    // Without images, or in a release build, it does nothing.
+    [DllImport("libsts2ds.so", EntryPoint = "ds_aot_unlock")]
+    private static extern void ds_aot_unlock();
+
+    private static void UnlockAotImages()
+    {
+        try
+        {
+            ds_aot_unlock();
+        }
+        catch (Exception e)
+        {
+            Log($"AOT images not unlocked: {e.Message}");
         }
     }
 

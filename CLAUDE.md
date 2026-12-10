@@ -22,6 +22,7 @@ dual-screen handheld (AYN Thor), with the map and card piles on the lower screen
   from this machine (bump, build, signer check, push, upload).
 - `docs/DUALSCREEN.md` — lower-screen design; `docs/PERFORMANCE.md` — frame
   costs, the settings and override keys, how to measure. Keep both current.
+  `docs/NATIVE.md` — the AOT (native code) plan and its open questions.
 
 ## Rules
 
