@@ -58,64 +58,16 @@ map** and your **card piles** live on the lower touchscreen.
 2. Open **STS2 Dual Screen**, **Sign in to Steam**, then **Download game**.
 3. **Play**. The first launch takes longer.
 
-## Building
+## Bug reports
 
-On macOS:
+Reproduce the problem with a dev or debug build, share its logs from the
+launcher's **Logs** button, and attach them to an issue with your device and
+game version. See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#logs).
 
-```bash
-make setup     # JDK 21, Android SDK/NDK, .NET 9, GNU bash/coreutils, dex2jar (no sudo)
-make apk       # → dist/sts2-dualscreen-<version>.apk
-make test
-```
+## Development
 
-`make apk` takes the engine runtime from the
-[Sts2MobileLauncher](https://github.com/ModinMobileSTS/Sts2MobileLauncher)
-release APK, then rebuilds the game's compatibility pack with the patches in
-`tools/runtime/compat-patches/`. That needs your own `sts2.dll` once, pulled
-from the device after the game downloads:
-
-```bash
-mkdir -p g && adb pull /sdcard/Android/data/dev.sts2ds/files/depot/data_sts2_windows_x86_64/sts2.dll g/
-make compat COMPAT_REF=g   # saved under .cache; later builds reuse it
-```
-
-`make apk COMPAT=release` skips this and ships the released pack as is.
-The APK is signed with the debug key unless `STS2DS_KEYSTORE`,
-`STS2DS_KEYSTORE_PASSWORD`, `STS2DS_KEY_ALIAS` and `STS2DS_KEY_PASSWORD` are set.
-
-### Development
-
-```bash
-make dev-apk   # → dist/sts2-dualscreen-<version>-dev.apk, debuggable
-make dev       # dev-apk, install, launch, follow the log
-make debug-apk # → dist/sts2-dualscreen-<version>-debug.apk, dev plus per-event detail
-make logcat    # follow the log
-make aot       # experimental: AOT-compile on the device, see docs/NATIVE.md
-```
-
-Dev and debug builds are debuggable (`adb shell run-as dev.sts2ds`). They
-share the release build's package name but not its debuggable flag: uninstall
-one before installing the other.
-
-## Logs and bug reports
-
-The release build logs warnings only. To report a problem, reproduce it with
-the dev or debug build, open **Logs**, share them (they hold no account name,
-Steam ID or token) and attach them to an issue with your device and game
-version.
-
-## How it works
-
-```
-LauncherActivity  ──  sign in → download depot → GamePrep → GodotApp
-GodotApp (top screen)  ─ custom Godot engine ─ STS2Mobile.dll (our entry shim)
-                                                 ├─ Sts2MobileLauncher compat pack
-                                                 └─ STS2DualScreen.dll ─┐
-DualScreenController ─ Presentation on display 2 ◄─ libsts2ds.so ◄───────┘
-```
-
-Design and limits: [docs/DUALSCREEN.md](docs/DUALSCREEN.md). Performance and
-settings: [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
+Building, debugging, releasing and how it works:
+[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 ## Licence and credits
 
