@@ -1,25 +1,17 @@
 # Slay the Spire 2 — Dual Screen
 
 Play **Slay the Spire 2** on Android, across **both screens** of a dual-screen
-handheld. The game runs on the top screen; the **run map** and your **draw,
-discard, exhaust and deck piles** live on the lower touchscreen.
+handheld such as the **AYN Thor**. The game runs on the top screen; the **run
+map** and your **card piles** live on the lower touchscreen.
 
 <p align="center">
   <img src="docs/images/thor.webp" width="480" alt="Slay the Spire 2 on an AYN Thor: a fight on the top screen, the draw pile on the lower one">
 </p>
 
-Built for the **AYN Thor**. The second screen is found through Android's
-display API, not by device model, and with one screen the game plays as it
-would anywhere else.
-
-> The app ships none of the game's files, only its key art as the launcher
-> backdrop. You need your own copy of Slay the Spire 2 on Steam; the app
-> downloads it from your account.
+> You need your own copy of Slay the Spire 2 on Steam: the app downloads it
+> from your account and ships none of the game's files.
 
 ## Screenshots
-
-A fight on the AYN Thor. Top screen: the game. Lower screen: the run map,
-or the draw pile one tap away.
 
 <p align="center">
   <img src="docs/images/gameplay-top.webp" width="640" alt="Top screen: a fight with the hand of cards"><br>
@@ -27,41 +19,44 @@ or the draw pile one tap away.
   <img src="docs/images/gameplay-piles.webp" width="316" alt="Lower screen: the draw pile">
 </p>
 
-## What it does
+## Features
 
-- **Steam sign-in** (QR code or password + Steam Guard), then the game is
-  downloaded straight from your Steam library onto the device. The public
-  beta branch by default, or Stable.
-- **Steam Cloud saves**: newer saves are downloaded before you play and yours
-  uploaded after, with a prompt when both sides changed.
-- **Lower screen**
-  - **Map**: the game's own map screen, always shown. Scroll it, read room
-    tips and draw on it by touch.
-  - **Draw / Discard / Exhaust / Deck**: the game's own pile views, updated
-    live. The pile buttons on the top screen switch the lower screen instead
-    of covering the fight.
-- **Controller and touch** both work; the controller always drives the top
-  screen.
-- **Tuned for handhelds**: settings for frame pacing, refresh rate, particle
-  density, warmups and more. See [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
+### Lower screen
 
-## Requirements
+- **Five tabs** along the bottom: Map, Draw Pile, Discard Pile, Exhausted
+  Cards and Deck, each with a live card count.
+- **Map**: a live copy of the run's map, always shown. Scroll it 1:1 with
+  flings (two fingers scroll anywhere), read room tips, and draw on it with
+  the game's pen and eraser. Drawings are shared with the top map and saved
+  with the run. Travel stays on the top screen.
+- **Piles and deck**: the game's own card views, updated as cards move. A
+  fight opens on the draw pile; after it, the screen returns to the map.
+- **Looks like the game**: its icons, font, names and animations.
+- **Touch only**: the controller always drives the top screen, which stays
+  the stock game.
 
-- An arm64 Android 8.0+ device. A second display is optional; the AYN Thor is
-  the one it is built and tested on.
-- Slay the Spire 2 in your Steam library, and room on the device for the game.
+### Launcher and Steam
+
+- **Steam sign-in** by QR code or password + Steam Guard.
+- **Download from your library**: the public beta branch by default, or
+  Stable. Downloads resume, and updates fetch only the files that changed.
+- **Steam Cloud saves**: synced before and after you play, with a prompt
+  when both sides changed.
+
+### Performance
+
+- **Light lower screen**: it redraws only what changed, on its own thread,
+  spread across frames, and hidden tabs pause.
+- **Fewer combat stutters**: combat code compiled while loading, effects
+  pre-warmed per room and reused within it, assets preloaded, and compiled
+  shaders kept between sessions.
 
 ## Install
 
-1. Download the APK from the
-   [releases page](https://github.com/ilhamagustiawan/sts2-dualscreen/releases),
-   or build it (below), and install it:
-   `adb install -r sts2-dualscreen-<version>.apk`.
-2. Open **STS2 Dual Screen**, **Log in to Steam**, then **Download game**.
-3. **Launch game**.
-
-The first launch prepares the game and takes longer; later ones start in
-seconds.
+1. Install the APK from the
+   [releases page](https://github.com/ilhamagustiawan/sts2-dualscreen/releases).
+2. Open **STS2 Dual Screen**, **Sign in to Steam**, then **Download game**.
+3. **Play**. The first launch takes longer.
 
 ## Building
 
@@ -73,15 +68,11 @@ make apk       # → dist/sts2-dualscreen-<version>.apk
 make test
 ```
 
-`make apk` first runs `tools/runtime/make-runtime.sh`, which downloads the
+`make apk` takes the engine runtime from the
 [Sts2MobileLauncher](https://github.com/ModinMobileSTS/Sts2MobileLauncher)
-release APK (MIT) and takes its prebuilt engine runtime: the custom Godot 4.5.1
-Mono engine, Mono, FMOD, spine-godot and the compatibility packs. The Godot Java
-library comes from Maven Central.
-
-It then rebuilds your game version's compatibility pack from source with the
-patches in `tools/runtime/compat-patches/` (the combat VFX pool). That needs
-your own `sts2.dll` once, pulled from the device after the game downloads:
+release APK, then rebuilds the game's compatibility pack with the patches in
+`tools/runtime/compat-patches/`. That needs your own `sts2.dll` once, pulled
+from the device after the game downloads:
 
 ```bash
 mkdir -p g && adb pull /sdcard/Android/data/dev.sts2ds/files/depot/data_sts2_windows_x86_64/sts2.dll g/
@@ -89,19 +80,8 @@ make compat COMPAT_REF=g   # saved under .cache; later builds reuse it
 ```
 
 `make apk COMPAT=release` skips this and ships the released pack as is.
-
-The APK is signed with the Android debug key, or with your own key when
-`STS2DS_KEYSTORE`, `STS2DS_KEYSTORE_PASSWORD`, `STS2DS_KEY_ALIAS` and
-`STS2DS_KEY_PASSWORD` are set.
-
-`scripts/build.sh` runs the tests and `make apk`. `scripts/release.sh [VERSION]
-[NOTES_FILE]` publishes a release from your machine: it bumps the version,
-builds, checks the APK is signed like the latest release, then asks before
-pushing `main` and the tag and uploading the APK.
-
-GitHub Actions (`.github/workflows/build.yml`) tests and builds every push
-and pull request; it publishes nothing. CI has no `sts2.dll`, so its APKs
-carry the released compat pack, without the VFX pool.
+The APK is signed with the debug key unless `STS2DS_KEYSTORE`,
+`STS2DS_KEYSTORE_PASSWORD`, `STS2DS_KEY_ALIAS` and `STS2DS_KEY_PASSWORD` are set.
 
 ### Development
 
@@ -110,29 +90,19 @@ make dev-apk   # → dist/sts2-dualscreen-<version>-dev.apk, debuggable
 make dev       # dev-apk, install, launch, follow the log
 make debug-apk # → dist/sts2-dualscreen-<version>-debug.apk, dev plus per-event detail
 make logcat    # follow the log
-make compat COMPAT_REF=<dir with sts2.dll>   # rebuild the game's compat target with the VFX pool
-make aot       # AOT-compile the assemblies staged on the device; make aot-remove undoes it
+make aot       # experimental: AOT-compile on the device, see docs/NATIVE.md
 ```
 
-`make aot` is an experiment: it compiles the device's managed assemblies
-ahead of time with Mono's `mono-aot-cross` (downloaded from NuGet) and pushes
-the images to a dev or debug build. See [docs/NATIVE.md](docs/NATIVE.md).
-
-The dev and debug builds are debuggable, so `adb shell run-as dev.sts2ds`
-reaches the app's files (logs, saves, `dualscreen_overrides.json`). They share
-a package name with the release build but not its debuggable flag: uninstall
+Dev and debug builds are debuggable (`adb shell run-as dev.sts2ds`). They
+share the release build's package name but not its debuggable flag: uninstall
 one before installing the other.
 
 ## Logs and bug reports
 
-The release build has no Log screen and records warnings and failures only.
-To report a problem, reproduce it with the dev build (`make dev-apk`: startup
-steps, settings) or the debug build (`make debug-apk`: also per-event detail
-and performance stats).
-
-Their **Logs** button shows the launcher and game logs and can share, save or
-copy them. They hold no account name, Steam ID or token. Attach them to an
-issue together with your device and game version.
+The release build logs warnings only. To report a problem, reproduce it with
+the dev or debug build, open **Logs**, share them (they hold no account name,
+Steam ID or token) and attach them to an issue with your device and game
+version.
 
 ## How it works
 
@@ -144,9 +114,8 @@ GodotApp (top screen)  ─ custom Godot engine ─ STS2Mobile.dll (our entry shi
 DualScreenController ─ Presentation on display 2 ◄─ libsts2ds.so ◄───────┘
 ```
 
-See [docs/DUALSCREEN.md](docs/DUALSCREEN.md) for the design and its known
-limits, and [docs/PERFORMANCE.md](docs/PERFORMANCE.md) for performance and its
-settings.
+Design and limits: [docs/DUALSCREEN.md](docs/DUALSCREEN.md). Performance and
+settings: [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 
 ## Licence and credits
 
@@ -160,6 +129,5 @@ MIT — see [LICENSE](LICENSE).
   and launch staging rules.
 
 Slay the Spire 2, its key art (the launcher backdrop) and the game shown in
-the screenshots are © Mega Crit.
-This is an unofficial fan project, not
+the screenshots are © Mega Crit. This is an unofficial fan project, not
 affiliated with or endorsed by Mega Crit.
