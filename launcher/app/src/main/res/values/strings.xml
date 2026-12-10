@@ -78,6 +78,13 @@
     <string name="offline_launch">Try it</string>
     <string name="offline_retry">Retry anyway</string>
 
+    <string name="crash_title">The game crashed</string>
+    <string name="crash_message">%1$s\n\nPlease report it on GitHub and attach the crash report: Share report, or the file %2$s.</string>
+    <string name="crash_report">Report on GitHub</string>
+    <string name="crash_share">Share report</string>
+    <string name="crash_close">Close</string>
+    <string name="crash_no_browser">No browser. Report at %1$s</string>
+
     <string name="auth_expired_title">Steam sign-in expired</string>
     <string name="auth_expired_message">Steam no longer accepts the saved sign-in for %1$s. Sign in again to keep downloading and syncing. Your game files and saves stay on this device.</string>
     <string name="auth_sign_in">Sign in</string>

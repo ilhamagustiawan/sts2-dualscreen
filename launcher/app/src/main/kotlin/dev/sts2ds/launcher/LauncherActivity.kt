@@ -25,6 +25,7 @@ import android.app.ActivityManager
 import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.text.format.DateUtils
@@ -32,6 +33,7 @@ import android.view.View
 import android.widget.Button
 import android.widget.ProgressBar
 import android.widget.TextView
+import android.widget.Toast
 import com.godot.game.GodotApp
 import dev.sts2ds.LogLevel
 import dev.sts2ds.R
@@ -204,6 +206,56 @@ class LauncherActivity : Activity() {
         // was put off because the game was still running.
         maybeAutoPush()
         collectOfflineProbe()
+        collectCrashReport()
+    }
+
+    /** After a game crash: the report, and a request to file it on GitHub. */
+    private fun collectCrashReport() {
+        uiScope.launch {
+            if (!waitForGameExit()) return@launch
+            val report = withContext(Dispatchers.IO) { GameCrashReport.collect(this@LauncherActivity) }
+            if (report != null) {
+                showCrashReport(report)
+            }
+        }
+    }
+
+    private fun showCrashReport(report: GameCrashReport.Report) {
+        if (isFinishing || isDestroyed) {
+            return
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(R.string.crash_title)
+            .setMessage(getString(R.string.crash_message, report.fatal, report.path))
+            .setPositiveButton(R.string.crash_report, null)
+            .setNeutralButton(R.string.crash_share, null)
+            .setNegativeButton(R.string.crash_close, null)
+            .show()
+
+        // Report and Share keep the dialog up: the issue wants the report attached.
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { openIssue(report) }
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { shareReport(report) }
+    }
+
+    private fun openIssue(report: GameCrashReport.Report) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(report.issueUrl)))
+        } catch (t: Throwable) {
+            Toast.makeText(this, getString(R.string.crash_no_browser, GameCrashReport.ISSUE_URL), Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun shareReport(report: GameCrashReport.Report) {
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, report.title)
+            putExtra(Intent.EXTRA_TEXT, report.shareText)
+        }
+        try {
+            startActivity(Intent.createChooser(intent, getString(R.string.crash_share)))
+        } catch (t: Throwable) {
+            Toast.makeText(this, report.path, Toast.LENGTH_LONG).show()
+        }
     }
 
     /** After a run on the offline compat pack: how far it got, once the game has gone. */

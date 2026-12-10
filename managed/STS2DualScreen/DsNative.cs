@@ -68,6 +68,12 @@ internal static unsafe class DsNative
     /// <summary>The most detailed level libsts2ds was built to log (a <see cref="DsLogLevel"/>).</summary>
     public static int LogThreshold() => ds_log_threshold();
 
+    [DllImport(Lib, EntryPoint = "ds_fault_install")]
+    private static extern int ds_fault_install([MarshalAs(UnmanagedType.LPUTF8Str)] string dir);
+
+    /// <summary>Records native aborts and exit() to dir/native-fault.log (fault.c); true if installed.</summary>
+    public static bool FaultInstall(string dir) => ds_fault_install(dir) == 1;
+
     [DllImport(Lib, EntryPoint = "ds_trace_begin")]
     private static extern void ds_trace_begin(IntPtr name);
 

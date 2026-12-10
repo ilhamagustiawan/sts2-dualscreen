@@ -77,7 +77,8 @@ how to measure.
   between rooms, no finalizer redirect. Each was tried here and dropped;
   the destroyed-mutex abort after a map pick (`FORTIFY:
   pthread_mutex_lock called on a destroyed mutex`, then `Unreferenced
-  static string` lines) was still seen with them on.
+  static string` lines) was still seen with them on. Both are symptoms of
+  the process exiting after an earlier native fault (see Crash reports).
 - **Cheaper effect shaders off.** The compat pack's shader compatibility
   mode (cheaper mobile versions of some effect shaders) is forced off every
   launch: a GPU saving the Thor doesn't need, and it broke the Scrying
@@ -159,6 +160,24 @@ adb shell run-as dev.sts2ds cp /data/local/tmp/overrides.json files/dualscreen_o
   refresh). Record with the `gfx`, `view`, `sched` and `freq` categories plus
   the app's atrace. `gfxinfo` doesn't see Godot's SurfaceView; use
   `dumpsys SurfaceFlinger --latency`.
+
+### Crash reports
+
+When the game's process ends in a crash, the launcher saves
+`crash-<time>.log` (newest 5) to `files/logs` and
+`Android/data/dev.sts2ds/files`, and asks the player to report it on
+GitHub with the file attached. A report holds:
+
+- Android's exit reason for the game's process.
+- `native-fault.log` from `libsts2ds` (`fault.c`): the thread name and
+  frames (library + offset) of the native fault, and of the thread that
+  called `exit()`. Mono's handler ends a native fault with `exit()`, whose
+  static destructors print `Unreferenced static string` and break other
+  threads (`FORTIFY: ... destroyed mutex`, invalid JNI references); those
+  lines are noise, the first record is the cause.
+- The game process's last 2000 logcat lines.
+
+Pull them with `adb pull /sdcard/Android/data/dev.sts2ds/files/`.
 
 ## Limits and ideas
 

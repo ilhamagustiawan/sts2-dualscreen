@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using Godot;
 using HarmonyLib;
 
@@ -16,6 +17,7 @@ public static class DsEntry
         if (_started)
             return;
         _started = true;
+        InstallFaultRecorder();
         Config = DsConfig.Load();
         // Particles are thinned on one screen too; Attach skips the rest.
         Callable.From(Attach).CallDeferred();
@@ -46,6 +48,22 @@ public static class DsEntry
         // host is created once there is a SceneTree to attach it to.
         DsGameHooks.Apply(Harmony);
         DsLog.Info($"started (fps={Config.Fps}, tab={Config.DefaultTab})");
+    }
+
+    // The launcher's crash report reads it: which thread aborted, and where.
+    private static void InstallFaultRecorder()
+    {
+        try
+        {
+            var dir = Path.Combine(DsPaths.FilesDir, "logs");
+            Directory.CreateDirectory(dir);
+            if (!DsNative.FaultInstall(dir))
+                DsLog.Warn("fault recorder: not installed");
+        }
+        catch (Exception e)
+        {
+            DsLog.Warn($"fault recorder: {e.Message}");
+        }
     }
 
     private static void Attach()
