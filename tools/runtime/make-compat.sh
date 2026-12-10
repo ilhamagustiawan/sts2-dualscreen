@@ -5,7 +5,8 @@
 # release. Upstream fixes land in ModinMobileSTS/sts2-android-compat first;
 # this builds a pinned commit of it with upstream's own matrix script, for the
 # game version in COMPAT_REF, and swaps that one target into the bundled
-# pack. Every other target stays as released. Patches in compat-patches/
+# pack, or adds it when the release predates that game version. Every
+# other target stays as released. Patches in compat-patches/
 # are applied on top of the commit, in name order.
 #
 #   COMPAT_REF     dir holding the user's own sts2.dll (e.g. adb pull of the
@@ -14,7 +15,8 @@
 #                  runtime's dotnet_bcl (what the game loads on Android).
 #                  Saved under .cache/runtime/compat/game, the default after.
 #   COMPAT_COMMIT  sts2-android-compat commit (default below)
-#   COMPAT_TARGET  target id to build (default: the one whose sts2.dll sha matches)
+#   COMPAT_TARGET  target id to build (default: the one whose sts2.dll sha matches,
+#                  from the bundled pack or else from the commit's targets/)
 #
 # Nothing built here is committed: the assets are gitignored.
 # make apk runs this whenever the runtime or a patch is newer than its build.
@@ -22,7 +24,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 COMPAT_REPO="https://github.com/ModinMobileSTS/sts2-android-compat.git"
-COMMIT="${COMPAT_COMMIT:-874b97f21ed476a039672472187f0fb7d5709879}"
+COMMIT="${COMPAT_COMMIT:-af54528a1c6d4bcb828f75e3eb2f43da3f597415}"
 CACHE="$ROOT/.cache/runtime/compat"
 SRC="$CACHE/src"
 ASSETS="$ROOT/launcher/app/src/main/assets"
@@ -62,7 +64,7 @@ fi
 git -C "$SRC" checkout -q --force "$COMMIT"
 git -C "$SRC" clean -qfdx
 
-# Local patches over the commit, e.g. vfx-pool.patch: 874b97f21ed4+vfx-pool.
+# Local patches over the commit, e.g. vfx-pool.patch: af54528a1c6d+vfx-pool.
 BUILD_ID="${COMMIT:0:12}"
 for patch in "$PATCHES"/*.patch; do
   [[ -f "$patch" ]] || continue
@@ -70,14 +72,16 @@ for patch in "$PATCHES"/*.patch; do
   BUILD_ID="$BUILD_ID+$(basename "$patch" .patch)"
 done
 
-# 2. Target: the bundled manifest's entry for this sts2.dll --------------------
+# 2. Target for this sts2.dll: the bundled manifest's, else the commit's -------
 DLL_SHA="$(sha256sum "$COMPAT_REF/sts2.dll" | cut -d' ' -f1)"
-read -r TARGET FLAVOR < <(python3 - "$PACK" "$DLL_SHA" "${COMPAT_TARGET:-}" <<'PY'
-import json, sys, zipfile
-pack, sha, wanted = sys.argv[1:]
+read -r TARGET FLAVOR < <(python3 - "$PACK" "$DLL_SHA" "${COMPAT_TARGET:-}" "$SRC/targets/active" <<'PY'
+import glob, json, os, sys, zipfile
+pack, sha, wanted, active = sys.argv[1:]
 with zipfile.ZipFile(pack) as z:
     name = next(n for n in z.namelist() if n.endswith("/compat_manifest.json"))
     targets = json.loads(z.read(name))["targets"]
+# A game version newer than the release: only the commit knows its target.
+targets += [json.load(open(f)) for f in sorted(glob.glob(os.path.join(active, "*", "target.json")))]
 def shas(t):
     v = t.get("sts2_dll_sha256") or []
     return [v] if isinstance(v, str) else v
@@ -128,7 +132,10 @@ with zipfile.ZipFile(pack) as src:
     data = {i.filename: src.read(i.filename) for i in infos}
 manifest_name = prefix + "compat_manifest.json"
 manifest = json.loads(data[manifest_name])
-manifest["targets"] = [entry if t["target_id"] == target else t for t in manifest["targets"]]
+if any(t["target_id"] == target for t in manifest["targets"]):
+    manifest["targets"] = [entry if t["target_id"] == target else t for t in manifest["targets"]]
+else:
+    manifest["targets"].append(entry)
 data[manifest_name] = (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode()
 for name, path in files.items():
     data[name] = open(path, "rb").read()
@@ -142,8 +149,11 @@ tmp = pack + ".tmp"
 with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as out:
     for info in infos:
         out.writestr(info, data[info.filename])
+    # A new target's files.
+    for name in sorted(set(data) - {i.filename for i in infos}):
+        out.writestr(name, data[name])
 os.replace(tmp, pack)
-print(f"Swapped {target} into {pack}")
+print(f"Put {target} into {pack}")
 PY
 
 # 6. Record it ----------------------------------------------------------------
