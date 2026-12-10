@@ -40,6 +40,15 @@
             android:textSize="15sp"
             android:textStyle="bold" />
 
+        <!-- The game step's download: see LauncherActivity.showDownloadProgress. -->
+        <dev.sts2ds.launcher.LoadingBar
+            android:id="@+id/step_bar"
+            android:layout_width="260dp"
+            android:layout_height="10dp"
+            android:layout_marginTop="3dp"
+            android:layout_marginBottom="2dp"
+            android:visibility="gone" />
+
         <TextView
             android:id="@+id/step_detail"
             android:layout_width="match_parent"

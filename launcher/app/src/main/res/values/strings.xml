@@ -13,7 +13,7 @@
     <string name="launcher_status_need_download">Signed in as %1$s. Download the game next.</string>
     <string name="launcher_status_ready">Slay the Spire 2 %1$s is ready.</string>
     <string name="launcher_status_ready_unknown">Slay the Spire 2 is ready.</string>
-    <string name="launcher_status_downloading">Downloading… %1$s</string>
+    <string name="launcher_status_downloading">Downloading game files…</string>
     <string name="launcher_status_preparing">%1$s</string>
     <string name="launcher_status_error">Couldn\'t start the game: %1$s</string>
     <string name="launcher_status_interrupted">The last download did not finish. Download again to resume.</string>
@@ -45,7 +45,6 @@
     <string name="step_game_title">Game files</string>
     <string name="step_game_todo">Not downloaded</string>
     <string name="step_game_interrupted">Download interrupted. Resume to continue.</string>
-    <string name="step_game_running">Downloading… %1$s</string>
     <string name="step_game_preparing">Preparing…</string>
     <string name="step_game_done">Version %1$s installed</string>
     <string name="step_game_done_unknown">Installed</string>

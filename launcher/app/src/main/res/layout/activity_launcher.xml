@@ -88,27 +88,6 @@
             android:focusedByDefault="true"
             android:text="@string/action_launch" />
 
-        <!-- Downloading, or preparing a launch: the boot cover's bar. -->
-        <dev.sts2ds.launcher.LoadingBar
-            android:id="@+id/bar_progress"
-            android:layout_width="320dp"
-            android:layout_height="12dp"
-            android:layout_marginStart="10dp"
-            android:layout_marginTop="4dp"
-            android:layout_marginBottom="4dp"
-            android:visibility="gone" />
-
-        <TextView
-            android:id="@+id/txt_progress"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="10dp"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:textColor="@color/text_muted"
-            android:textSize="11sp"
-            android:visibility="gone" />
-
         <Button
             android:id="@+id/btn_update"
             style="@style/LauncherMenuItem"
@@ -139,6 +118,15 @@
             android:text="@string/launcher_status_idle"
             android:textColor="@color/menu_text"
             android:textSize="13sp" />
+
+        <!-- Preparing a launch, compiling included. The download's is in its step. -->
+        <dev.sts2ds.launcher.LoadingBar
+            android:id="@+id/bar_launch"
+            android:layout_width="260dp"
+            android:layout_height="10dp"
+            android:layout_marginStart="10dp"
+            android:layout_marginTop="6dp"
+            android:visibility="gone" />
 
         <!-- Once ready: account · version · branch · Steam Cloud. -->
         <LinearLayout

@@ -28,7 +28,10 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.text.SpannableStringBuilder
+import android.text.Spanned
 import android.text.format.DateUtils
+import android.text.style.ForegroundColorSpan
 import android.view.View
 import android.widget.Button
 import android.widget.ProgressBar
@@ -88,8 +91,8 @@ class LauncherActivity : Activity() {
     private lateinit var txtStatus: TextView
     private lateinit var txtBranchChip: TextView
     private lateinit var btnPrimary: Button
-    private lateinit var barProgress: LoadingBar
-    private lateinit var txtProgress: TextView
+    private lateinit var barLaunch: LoadingBar
+    private lateinit var barStep: LoadingBar
     private lateinit var btnUpdate: Button
     private lateinit var stepAccount: View
     private lateinit var stepGame: View
@@ -119,11 +122,11 @@ class LauncherActivity : Activity() {
         txtStatus = findViewById(R.id.txt_status)
         txtBranchChip = findViewById(R.id.txt_branch_chip)
         btnPrimary = findViewById(R.id.btn_primary)
-        barProgress = findViewById(R.id.bar_progress)
-        txtProgress = findViewById(R.id.txt_progress)
+        barLaunch = findViewById(R.id.bar_launch)
         btnUpdate = findViewById(R.id.btn_update)
         stepAccount = findViewById(R.id.step_account)
         stepGame = findViewById(R.id.step_game)
+        barStep = stepGame.findViewById(R.id.step_bar)
         groupSteps = findViewById(R.id.group_steps)
         groupInfo = findViewById(R.id.group_info)
         txtAccount = findViewById(R.id.txt_account)
@@ -335,13 +338,9 @@ class LauncherActivity : Activity() {
         btnUpdate.isEnabled = !busy
 
         val dl = DownloadState.flow.value
-        // Download or launch prep; a bar shown for a new task starts empty.
-        val barShown = stage == Stage.DOWNLOADING || launching
-        if (barShown && barProgress.visibility != View.VISIBLE) {
-            barProgress.reset()
-        }
-        barProgress.visibility = if (barShown) View.VISIBLE else View.GONE
-        txtProgress.visibility = if (stage == Stage.DOWNLOADING) View.VISIBLE else View.GONE
+        // The download's bar in its step; the launch's under the status line.
+        showBar(barStep, stage == Stage.DOWNLOADING)
+        showBar(barLaunch, launching)
 
         txtStatus.text = when {
             // GamePrep's steps are written straight in by launchGame.
@@ -390,23 +389,36 @@ class LauncherActivity : Activity() {
         if (btnPrimary.requestFocusFromTouch()) focusOwed = false
     }
 
+    /** A bar shown for a new task starts empty. */
+    private fun showBar(bar: LoadingBar, shown: Boolean) {
+        if (shown && bar.visibility != View.VISIBLE) {
+            bar.reset()
+        }
+        bar.visibility = if (shown) View.VISIBLE else View.GONE
+    }
+
     /**
      * Just the views that move while a download runs. Called for every
      * progress update, so it stays clear of the disk checks refreshUi makes.
      */
     private fun showDownloadProgress(dl: DownloadState.State) {
+        val title = stepGame.findViewById<TextView>(R.id.step_title)
         val detail = stepGame.findViewById<TextView>(R.id.step_detail)
         when (dl) {
             is DownloadState.State.Running -> {
-                val text = downloadSummary(dl.fraction, dl.bytes, dl.bytesPerSec, dl.secondsLeft)
-                barProgress.setProgress(dl.fraction)
-                txtProgress.text = dl.status ?: ""
-                txtStatus.text = getString(R.string.launcher_status_downloading, text)
-                detail.text = getString(R.string.step_game_running, "%.0f%%".format(dl.fraction * 100))
+                // "Game files 42%", the share in gold; size, speed and time under the bar.
+                val percent = "%.0f%%".format(dl.fraction * 100)
+                val gold = ForegroundColorSpan(getColor(R.color.menu_selected))
+                title.text = SpannableStringBuilder(getString(R.string.step_game_title))
+                    .append("  ")
+                    .append(percent, gold, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                barStep.setProgress(dl.fraction)
+                detail.text = downloadDetail(dl.bytes, dl.bytesPerSec, dl.secondsLeft)
+                txtStatus.text = dl.status ?: getString(R.string.launcher_status_downloading)
             }
             is DownloadState.State.Preparing -> {
-                barProgress.reset()
-                txtProgress.text = dl.step
+                title.text = getString(R.string.step_game_title)
+                barStep.reset()
                 txtStatus.text = getString(R.string.launcher_status_preparing, dl.step)
                 detail.text = getString(R.string.step_game_preparing)
             }
@@ -790,7 +802,7 @@ class LauncherActivity : Activity() {
                     AotBuild.ensure(this, publish) { done, total ->
                         runOnUiThread {
                             txtStatus.text = getString(R.string.launcher_status_aot, done, total)
-                            barProgress.setProgress(done.toFloat() / total)
+                            barLaunch.setProgress(done.toFloat() / total)
                         }
                     }
                 } else {

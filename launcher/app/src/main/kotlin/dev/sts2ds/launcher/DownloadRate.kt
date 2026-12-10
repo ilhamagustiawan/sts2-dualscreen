@@ -67,8 +67,12 @@ fun formatDuration(seconds: Long): String {
 }
 
 /** "42.3% · 1.20 GB · 18 MB/s · 3 min left"; speed and time once known. */
-fun downloadSummary(fraction: Float, bytes: Long, bytesPerSec: Long, secondsLeft: Long): String {
-    val parts = mutableListOf("%.1f%%".format(fraction * 100), formatBytes(bytes))
+fun downloadSummary(fraction: Float, bytes: Long, bytesPerSec: Long, secondsLeft: Long): String =
+    "%.1f%% · %s".format(fraction * 100, downloadDetail(bytes, bytesPerSec, secondsLeft))
+
+/** "1.20 GB · 18 MB/s · 3 min left"; speed and time once known. */
+fun downloadDetail(bytes: Long, bytesPerSec: Long, secondsLeft: Long): String {
+    val parts = mutableListOf(formatBytes(bytes))
     if (bytesPerSec > 0) {
         parts += "${formatBytes(bytesPerSec)}/s"
     }

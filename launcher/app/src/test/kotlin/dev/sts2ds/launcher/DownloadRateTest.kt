@@ -60,5 +60,6 @@ class DownloadRateTest {
     fun summary() {
         assertEquals("42.0% · 1.00 GB", downloadSummary(0.42f, 1L shl 30, 0, -1))
         assertEquals("42.0% · 1.00 GB · 18 MB/s · 3 min left", downloadSummary(0.42f, 1L shl 30, 18 * mb, 180))
+        assertEquals("1.00 GB · 18 MB/s", downloadDetail(1L shl 30, 18 * mb, -1))
     }
 }
