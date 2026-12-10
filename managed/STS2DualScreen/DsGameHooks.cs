@@ -58,6 +58,7 @@ internal static class DsGameHooks
     private const string CompatMerchantConfirmType = "STS2Mobile.Patches.MerchantSelectionConfirmationPatches";
     private const string GameType = "MegaCrit.Sts2.Core.Nodes.NGame";
     private const string RunType = "MegaCrit.Sts2.Core.Nodes.NRun";
+    private const string RunManagerType = "MegaCrit.Sts2.Core.Runs.RunManager";
     private const string PlatformUtilType = "MegaCrit.Sts2.Core.Platform.PlatformUtil";
     private const string HoverTipSetType = "MegaCrit.Sts2.Core.Nodes.HoverTips.NHoverTipSet";
     private const string MainMenuType = "MegaCrit.Sts2.Core.Nodes.Screens.MainMenu.NMainMenu";
@@ -105,6 +106,7 @@ internal static class DsGameHooks
     private static Func<object, bool> _mapTravelGet;
     private static MethodInfo _mapCanScroll, _mapCancelActAnim;
     private static MethodInfo _mapInitialize, _mapSetMap, _mapInitMarker, _mapRefreshVotes, _mapRefreshVisuals;
+    private static MethodInfo _mapOnMapChanged;
     private static float _mapScrollLow = -600f, _mapScrollHigh = 1800f;
     private static bool _focusOverridden;
 
@@ -909,7 +911,10 @@ internal static class DsGameHooks
         TryMap(() =>
         {
             if (!ReferenceEquals(_mapRunState.GetValue(_map), runState))
+            {
                 _mapInitialize?.Invoke(_map, new[] { runState });
+                LeaveMapChanged(_map);
+            }
             var actMap = _mapActMap?.GetValue(_topMap);
             if (actMap != null && actMap.GetType().Name != "NullActMap" && SeedOf(runState) is { } seed)
             {
@@ -928,6 +933,25 @@ internal static class DsGameHooks
             RevealMap(_map, scrollToCurrent: !screen.Touching);
         UpdateMapPlaceholder();
         screen.MarkChanged();
+    }
+
+    // Initialize subscribes a map to RunManager.MapChanged, and the game
+    // unsubscribes only its own (CleanUp). The copy would stay subscribed
+    // after its run is freed, and the next run's new map would reach it:
+    // ObjectDisposedException, and the run does not start. The copy
+    // follows the top map's SetMap instead.
+    private static void LeaveMapChanged(Control copy)
+    {
+        var runManager = FindType(RunManagerType);
+        var mapChanged = runManager?.GetEvent("MapChanged");
+        var instance = runManager == null ? null : AccessTools.Property(runManager, "Instance")?.GetValue(null);
+        if (mapChanged?.EventHandlerType == null || instance == null || _mapOnMapChanged == null)
+        {
+            DsLog.Warn("RunManager.MapChanged not found; a new run may not start after one with the bottom map");
+            return;
+        }
+        var handler = Delegate.CreateDelegate(mapChanged.EventHandlerType, copy, _mapOnMapChanged);
+        mapChanged.RemoveEventHandler(instance, handler);
     }
 
     private static object SeedOf(object runState)
@@ -1030,6 +1054,7 @@ internal static class DsGameHooks
         _mapCanScroll = AccessTools.Method(_mapType, "CanScroll");
         _mapCancelActAnim = AccessTools.Method(_mapType, "TryCancelStartOfActAnim");
         _mapInitialize = AccessTools.Method(_mapType, "Initialize");
+        _mapOnMapChanged = AccessTools.Method(_mapType, "OnMapChanged");
         _mapSetMap = AccessTools.Method(_mapType, "SetMap");
         _mapInitMarker = AccessTools.Method(_mapType, "InitMarker");
         _mapRefreshVotes = AccessTools.Method(_mapType, "RefreshAllMapPointVotes");
