@@ -237,9 +237,10 @@ the user's own copy and never leave it.
   `libaotld.so --library-path files/aot/lib <tool>`. LLVM (`llc`, `opt`,
   57 MB each) stays out.
 - **When it runs** (`AotBuild`): on Play, after `GamePrep` has staged the
-  assemblies, behind "Optimising game… n of m" in the launcher; a few CPUs at
-  once, biggest assembly first. Each tool is a process of its own, so a crash
-  costs that image only; leaving the launcher kills them.
+  assemblies, behind "Compiling game code… n of m" and a bar in the
+  launcher; a few CPUs at once, biggest assembly first. Each tool is a
+  process of its own, so a crash costs that image only; leaving the
+  launcher kills them.
 - **What is rebuilt.** An image is valid only against the exact assemblies
   it was compiled with, so one key (every staged DLL's name, size and time,
   plus the toolchain) covers them all. A new key, after a game update or a

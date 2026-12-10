@@ -88,7 +88,7 @@ class LauncherActivity : Activity() {
     private lateinit var txtStatus: TextView
     private lateinit var txtBranchChip: TextView
     private lateinit var btnPrimary: Button
-    private lateinit var progressDownload: ProgressBar
+    private lateinit var barProgress: LoadingBar
     private lateinit var txtProgress: TextView
     private lateinit var btnUpdate: Button
     private lateinit var stepAccount: View
@@ -119,7 +119,7 @@ class LauncherActivity : Activity() {
         txtStatus = findViewById(R.id.txt_status)
         txtBranchChip = findViewById(R.id.txt_branch_chip)
         btnPrimary = findViewById(R.id.btn_primary)
-        progressDownload = findViewById(R.id.progress_download)
+        barProgress = findViewById(R.id.bar_progress)
         txtProgress = findViewById(R.id.txt_progress)
         btnUpdate = findViewById(R.id.btn_update)
         stepAccount = findViewById(R.id.step_account)
@@ -335,8 +335,13 @@ class LauncherActivity : Activity() {
         btnUpdate.isEnabled = !busy
 
         val dl = DownloadState.flow.value
-        progressDownload.visibility = if (stage == Stage.DOWNLOADING) View.VISIBLE else View.GONE
-        txtProgress.visibility = progressDownload.visibility
+        // Download or launch prep; a bar shown for a new task starts empty.
+        val barShown = stage == Stage.DOWNLOADING || launching
+        if (barShown && barProgress.visibility != View.VISIBLE) {
+            barProgress.reset()
+        }
+        barProgress.visibility = if (barShown) View.VISIBLE else View.GONE
+        txtProgress.visibility = if (stage == Stage.DOWNLOADING) View.VISIBLE else View.GONE
 
         txtStatus.text = when {
             // GamePrep's steps are written straight in by launchGame.
@@ -393,15 +398,14 @@ class LauncherActivity : Activity() {
         val detail = stepGame.findViewById<TextView>(R.id.step_detail)
         when (dl) {
             is DownloadState.State.Running -> {
-                val text = "%.1f%% · %s".format(dl.fraction * 100, formatBytes(dl.bytes))
-                progressDownload.isIndeterminate = false
-                progressDownload.progress = (dl.fraction * 1000).toInt()
+                val text = downloadSummary(dl.fraction, dl.bytes, dl.bytesPerSec, dl.secondsLeft)
+                barProgress.setProgress(dl.fraction)
                 txtProgress.text = dl.status ?: ""
                 txtStatus.text = getString(R.string.launcher_status_downloading, text)
                 detail.text = getString(R.string.step_game_running, "%.0f%%".format(dl.fraction * 100))
             }
             is DownloadState.State.Preparing -> {
-                progressDownload.isIndeterminate = true
+                barProgress.reset()
                 txtProgress.text = dl.step
                 txtStatus.text = getString(R.string.launcher_status_preparing, dl.step)
                 detail.text = getString(R.string.step_game_preparing)
@@ -784,7 +788,10 @@ class LauncherActivity : Activity() {
             runInterruptible(Dispatchers.IO) {
                 if (settings.aot) {
                     AotBuild.ensure(this, publish) { done, total ->
-                        runOnUiThread { txtStatus.text = getString(R.string.launcher_status_aot, done, total) }
+                        runOnUiThread {
+                            txtStatus.text = getString(R.string.launcher_status_aot, done, total)
+                            barProgress.setProgress(done.toFloat() / total)
+                        }
                     }
                 } else {
                     AotBuild.remove(this, publish)

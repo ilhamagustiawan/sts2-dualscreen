@@ -16,10 +16,11 @@ import androidx.core.content.ContextCompat
 import dev.sts2ds.R
 
 /**
- * The boot cover's loading bar: a dark rounded track edged in gold, with a
- * glowing gold segment sweeping across it. Indeterminate while Godot boots
- * (it reports nothing then); once the mod reports progress ([setProgress])
- * a gold fill eases up to it and the sweep runs over the fill only.
+ * The boot cover's and launcher's loading bar: a dark rounded track edged
+ * in gold, with a glowing gold segment sweeping across it. Indeterminate
+ * until a task reports progress ([setProgress]); then a gold fill eases up
+ * to it and the sweep runs over the fill only. [reset] makes it
+ * indeterminate again.
  *
  *   ╭──────────────────────────────────────╮
  *   │        ░▒▓████▓▒░                    │  indeterminate: sweeps, repeats
@@ -88,6 +89,13 @@ class LoadingBar @JvmOverloads constructor(
         target = maxOf(target, progress.coerceAtMost(1f))
     }
 
+    /** Back to indeterminate and empty, for the next task. */
+    fun reset() {
+        target = INDETERMINATE
+        shown = 0f
+        invalidate()
+    }
+
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         // Track fills the view; the segment runs inside it, clear of the border.
         val half = border.strokeWidth / 2f
@@ -141,7 +149,24 @@ class LoadingBar @JvmOverloads constructor(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        sweep.start()
+        if (isShown) {
+            sweep.start()
+        }
+    }
+
+    // The launcher hides the bar between tasks: no frames for an unseen bar.
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (!isAttachedToWindow) {
+            return
+        }
+        if (!isShown) {
+            sweep.cancel()
+            return
+        }
+        if (!sweep.isStarted) {
+            sweep.start()
+        }
     }
 
     override fun onDetachedFromWindow() {

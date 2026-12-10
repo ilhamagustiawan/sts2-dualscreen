@@ -88,15 +88,14 @@
             android:focusedByDefault="true"
             android:text="@string/action_launch" />
 
-        <ProgressBar
-            android:id="@+id/progress_download"
-            style="?android:attr/progressBarStyleHorizontal"
-            android:layout_width="260dp"
-            android:layout_height="wrap_content"
+        <!-- Downloading, or preparing a launch: the boot cover's bar. -->
+        <dev.sts2ds.launcher.LoadingBar
+            android:id="@+id/bar_progress"
+            android:layout_width="320dp"
+            android:layout_height="12dp"
             android:layout_marginStart="10dp"
-            android:max="1000"
-            android:progressBackgroundTint="@color/spire_shade"
-            android:progressTint="@color/menu_selected"
+            android:layout_marginTop="4dp"
+            android:layout_marginBottom="4dp"
             android:visibility="gone" />
 
         <TextView

@@ -14,8 +14,14 @@ object DownloadState {
 
     sealed class State {
         data object Idle : State()
-        /** [fraction] is 0f..1f across the depot. */
-        data class Running(val fraction: Float, val bytes: Long, val status: String?) : State()
+        /** [fraction] is 0f..1f across the depot; [secondsLeft] is -1 until known. */
+        data class Running(
+            val fraction: Float,
+            val bytes: Long,
+            val status: String?,
+            val bytesPerSec: Long = 0L,
+            val secondsLeft: Long = -1L,
+        ) : State()
         data class Preparing(val step: String) : State()
         data object Done : State()
         data object Cancelled : State()

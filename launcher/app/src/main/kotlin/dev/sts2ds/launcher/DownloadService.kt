@@ -101,18 +101,23 @@ class DownloadService : Service() {
         job = scope.launch {
             try {
                 var status: String? = null
+                val rate = DownloadRate()
                 val branch = SettingsStore(this@DownloadService).gameBranch
                 DepotFetcher.download(creds, target, DepotLocation.stagingDir(this@DownloadService), branch).collect { event ->
                     when (event) {
                         is DepotFetcher.Event.Progress -> {
                             val fraction = event.fraction.coerceIn(0f, 1f)
-                            DownloadState.set(DownloadState.State.Running(fraction, event.bytes, status))
-                            updateProgress(fraction, event.bytes)
+                            rate.add(System.currentTimeMillis(), event.bytes, fraction)
+                            val running = DownloadState.State.Running(
+                                fraction, event.bytes, status, rate.bytesPerSec, rate.secondsLeft,
+                            )
+                            DownloadState.set(running)
+                            updateProgress(running)
                         }
                         is DepotFetcher.Event.Status -> {
                             status = event.message
                             val cur = DownloadState.flow.value as? DownloadState.State.Running
-                            DownloadState.set(DownloadState.State.Running(cur?.fraction ?: 0f, cur?.bytes ?: 0L, status))
+                            DownloadState.set(cur?.copy(status = status) ?: DownloadState.State.Running(0f, 0L, status))
                         }
                         DepotFetcher.Event.Done -> LauncherLog.log("Game downloaded to $target")
                     }
@@ -208,12 +213,12 @@ class DownloadService : Service() {
             )
             .build()
 
-    private fun updateProgress(fraction: Float, bytes: Long) {
+    private fun updateProgress(dl: DownloadState.State.Running) {
         val now = System.currentTimeMillis()
         if (now - lastNotify < NOTIFY_INTERVAL_MS) return
         lastNotify = now
-        val text = "%.1f%% · %s".format(fraction * 100, formatBytes(bytes))
-        getSystemService(NotificationManager::class.java).notify(ID_PROGRESS, progressNotification(text, fraction))
+        val text = downloadSummary(dl.fraction, dl.bytes, dl.bytesPerSec, dl.secondsLeft)
+        getSystemService(NotificationManager::class.java).notify(ID_PROGRESS, progressNotification(text, dl.fraction))
     }
 
     private fun notifyResult(title: String, text: String) {
