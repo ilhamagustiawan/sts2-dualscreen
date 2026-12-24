@@ -20,7 +20,7 @@ enum class LogLevel {
     companion object {
         @JvmField val BUILD: LogLevel = entries[BuildConfig.LOG_LEVEL]
 
-        /** The release build records no routine lines, so it has no Log screen. */
+        /** The release build records no routine lines, so Logs is available only in Settings. */
         val LOG_SCREEN: Boolean = BUILD.allows(INFO)
     }
 }

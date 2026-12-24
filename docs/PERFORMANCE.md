@@ -190,10 +190,11 @@ GitHub with the file attached. A report holds:
 - Android's exit reason for the game's process.
 - `native-fault.log` from `libsts2ds` (`fault.c`): the thread name and
   frames (library + offset) of the native fault, and of the thread that
-  called `exit()`. Mono's handler ends a native fault with `exit()`, whose
-  static destructors print `Unreferenced static string` and break other
-  threads (`FORTIFY: ... destroyed mutex`, invalid JNI references); those
-  lines are noise, the first record is the cause.
+  called `exit()`. When Mono calls `exit()` during a native fault, the recorder
+  writes both records and calls `_exit(EXIT_FAILURE)` to skip the remaining
+  destructors. This prevents Godot from releasing static strings and locks
+  while other threads still use them. In older reports, look before the
+  `Unreferenced static string` messages for the first fault.
 - The game process's last 2000 logcat lines.
 
 Pull them with `adb pull /sdcard/Android/data/dev.sts2ds/files/`.

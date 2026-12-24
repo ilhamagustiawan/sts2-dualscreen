@@ -18,6 +18,25 @@ class AotBuildTest {
     private val ours = AotBuild.Staged("STS2DualScreen.dll", 300_000, 2_000)
 
     @Test
+    fun jitCleanupKeepsAssembliesAndNativeLibraries() {
+        val publish = tmp.newFolder()
+        for (name in listOf("sts2.dll", "libother.so", "sts2.dll.so", "GodotSharp.dll.so.part")) {
+            File(publish, name).createNewFile()
+        }
+        assertEquals(2, AotBuild.removeImages(publish))
+        assertEquals(setOf("sts2.dll", "libother.so"), publish.list()!!.toSet())
+        assertEquals(0, AotBuild.removeImages(publish))
+    }
+
+    @Test(expected = AotBuild.CleanupFailure::class)
+    fun jitCleanupRejectsAnImageItCannotRemove() {
+        val publish = tmp.newFolder()
+        val image = File(publish, "sts2.dll.so").apply { mkdir() }
+        File(image, "child").createNewFile()
+        AotBuild.removeImages(publish)
+    }
+
+    @Test
     fun keyIgnoresListingOrder() {
         assertEquals(AotBuild.key(listOf(game, ours), "t1"), AotBuild.key(listOf(ours, game), "t1"))
     }

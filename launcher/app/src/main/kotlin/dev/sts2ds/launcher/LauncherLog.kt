@@ -205,7 +205,30 @@ object LauncherLog {
         f.writeText(keep.joinToString("\n", postfix = "\n"))
     }
 
-    /** Everything on disk, which is more than this session. */
+    /** Clear both copies and the in-memory fallback without disabling future writes. */
+    internal fun clear(files: File, external: File?): Boolean = synchronized(fileLock) {
+        buffer.clear()
+        pending.clear()
+        written = 0L
+        var success = true
+        fun remove(file: File) {
+            if (file.isFile && !file.delete()) success = false
+        }
+        fun removeLogs(dir: File, matches: (String) -> Boolean) {
+            if (!dir.exists()) return
+            val names = dir.list()
+            if (names == null) success = false
+            else names.filter(matches).forEach { remove(File(dir, it)) }
+        }
+        remove(File(files, LOG_NAME))
+        removeLogs(File(files, "logs")) { it.endsWith(".log") }
+        if (external != null) {
+            remove(File(external, LOG_NAME))
+            removeLogs(external) { it.matches(Regex("""crash-\d{8}-\d{6}\.log""")) }
+        }
+        success
+    }
+
     fun history(context: Context): String =
         try {
             file(context).takeIf { it.isFile }?.readText().orEmpty()
@@ -259,38 +282,19 @@ object LauncherLog {
                 LogLevel.DEBUG -> Log.d(TAG, message)
             }
         }
-        buffer.add(stamped)
-        // Trim if needed. CopyOnWriteArrayList is O(n) on remove but
-        // n stays small (capped at 500).
-        while (buffer.size > MAX_LINES) buffer.removeAt(0)
-
-        val out = sinks
-        if (!persist) {
-            // Kept in memory for the status line only.
-        } else if (out.isNotEmpty()) {
-            // A log line must never be the reason something fails, so a full
-            // disk or a revoked directory is swallowed rather than thrown.
-            try {
-                synchronized(fileLock) {
-                    appendLocked(sinks, stamped)
-                }
-            } catch (_: Throwable) {
-            }
-        } else {
-            // No file yet. Held rather than dropped -- see [pending] -- and
-            // re-checked under the lock, because attach() may have opened one
-            // between the read above and here.
-            try {
-                synchronized(fileLock) {
-                    val now = sinks
-                    if (now.isNotEmpty()) appendLocked(now, stamped)
+        val snapshot = synchronized(fileLock) {
+            buffer.add(stamped)
+            while (buffer.size > MAX_LINES) buffer.removeAt(0)
+            if (persist) {
+                try {
+                    if (sinks.isNotEmpty()) appendLocked(sinks, stamped)
                     else if (pending.size < MAX_PENDING) pending.add(stamped)
+                } catch (_: Throwable) {
+                    // Logging must not break the operation being logged.
                 }
-            } catch (_: Throwable) {
             }
+            buffer.toList()
         }
-
-        val snapshot = buffer.toList()
         for (l in listeners) {
             try {
                 l.onLog(stamped, snapshot)

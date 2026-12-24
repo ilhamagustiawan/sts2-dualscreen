@@ -140,7 +140,7 @@ object AotBuild {
     fun forgetOwn(record: File, key: String, publish: File): Set<String> {
         val kept = readBuilt(record, key).orEmpty() - OWN
         for (name in OWN) {
-            File(publish, name + IMAGE_SUFFIX).delete()
+            removeImage(File(publish, name + IMAGE_SUFFIX))
         }
         record.writeText((listOf(key) + kept).joinToString("\n", postfix = "\n"))
         return kept
@@ -188,11 +188,17 @@ object AotBuild {
         }
     }
 
-    private fun removeImages(publish: File): Int {
+    class CleanupFailure(message: String) : IOException(message)
+
+    private fun removeImage(image: File) {
+        if (!image.delete() && image.exists()) throw CleanupFailure("Cannot remove AOT image ${image.name}")
+    }
+
+    internal fun removeImages(publish: File): Int {
         val images = publish.listFiles { f ->
             f.name.endsWith(DLL_SUFFIX + IMAGE_SUFFIX) || f.name.endsWith(DLL_SUFFIX + IMAGE_SUFFIX + PART_SUFFIX)
-        }.orEmpty()
-        images.forEach { it.delete() }
+        } ?: throw CleanupFailure("Cannot inspect AOT images in $publish")
+        images.forEach(::removeImage)
         return images.size
     }
 

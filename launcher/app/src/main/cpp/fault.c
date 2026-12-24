@@ -10,11 +10,9 @@
 //                        and returns: the note is dropped, nothing written. A
 //                        real crash ends in abort() or exit(), which record it.
 //   exit()               the noted fault, if this thread has one, then the
-//                        thread that started exit. Mono's handler ends a native
-//                        fault with exit(); exit's static destructors then print
-//                        "Unreferenced static string" and break other threads
-//                        ("destroyed mutex", invalid JNI refs). Those are noise:
-//                        the noted fault is the cause.
+//                        thread that started exit. If Mono is exiting from a
+//                        fault handler, skip the remaining static destructors:
+//                        Godot still has live threads using its strings and locks.
 //
 // Records go to <dir>/native-fault.log, emptied each launch. Each frame is a
 // library and an offset into it, readable against the stripped engine:
@@ -440,8 +438,12 @@ static void on_signal(int sig, siginfo_t *info, void *uc) {
 }
 
 static void on_exit_record(void) {
-    record_note();
+    int fatal_fault = record_note();
     record("exit()", (uintptr_t)__builtin_return_address(0), 0, (uintptr_t)__builtin_frame_address(0));
+    if (fatal_fault) {
+        // Both records use write(). Keep a nonzero status for GameCrashReport.
+        _exit(EXIT_FAILURE);
+    }
 }
 
 EXPORT int ds_fault_install(const char *dir) {

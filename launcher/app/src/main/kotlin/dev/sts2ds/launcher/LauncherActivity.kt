@@ -204,6 +204,7 @@ class LauncherActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        txtLogTail.text = LauncherLog.snapshot().lastOrNull().orEmpty()
         Backdrop.apply(this, Backdrop.Scrim.LIGHT)
         focusOwed = true
         refreshUi()
@@ -781,8 +782,11 @@ class LauncherActivity : Activity() {
             }
         } catch (e: CancellationException) {
             throw e
+        } catch (e: AotBuild.CleanupFailure) {
+            throw e
         } catch (e: Exception) {
-            LauncherLog.warn("AOT: skipped, the game runs on the JIT: ${e.message ?: e.javaClass.simpleName}")
+            if (!settings.aot) throw e
+            LauncherLog.warn("AOT preparation incomplete, Mono may use existing images: ${e.message ?: e.javaClass.simpleName}")
         }
     }
 

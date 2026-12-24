@@ -14,12 +14,13 @@
 // an Intent, and because a file in Downloads can be attached to anything.
 //
 // Built in code rather than XML for the same reason SetupActivity is: it is one
-// screen of four buttons and a scroller, and keeping it here means the whole
+// screen of five buttons and a scroller, and keeping it here means the whole
 // thing is readable in one place.
 
 package dev.sts2ds.launcher
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -49,6 +50,7 @@ class LogActivity : Activity() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
+    private lateinit var buttons: LinearLayout
     private lateinit var text: TextView
 
     /** The whole report, once it has been read. Save writes this; the screen shows its tail. */
@@ -62,11 +64,32 @@ class LogActivity : Activity() {
         // Off the main thread, and not only out of tidiness: the log is a
         // quarter of a megabyte read from a filesystem that may be busy with
         // the very build being complained about.
-        text.text = "Reading the log…"
+        refresh()
+    }
+
+    private fun confirmClear() {
+        AlertDialog.Builder(this)
+            .setTitle("Clear logs?")
+            .setMessage("Delete launcher logs, game logs and crash reports from app storage? Saves and exported copies will be kept.")
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton("Clear logs") { _, _ -> refresh(clear = true) }
+            .show()
+    }
+
+    private fun refresh(clear: Boolean = false) {
+        for (i in 0 until buttons.childCount) buttons.getChildAt(i).isEnabled = false
+        text.text = if (clear) "Clearing logs…" else "Reading the log…"
         scope.launch {
-            val report = withContext(Dispatchers.IO) { report() }
-            full = report
-            show(report)
+            val success = !clear || withContext(Dispatchers.IO) {
+                runCatching { LauncherLog.clear(filesDir, getExternalFilesDir(null)) }.getOrDefault(false)
+            }
+            full = withContext(Dispatchers.IO) { report() }
+            show(full)
+            for (i in 0 until buttons.childCount) buttons.getChildAt(i).isEnabled = true
+            if (clear) {
+                val message = if (success) "Logs cleared" else "Could not clear all logs"
+                Toast.makeText(this@LogActivity, message, Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
@@ -201,7 +224,7 @@ class LogActivity : Activity() {
         root.addView(scroll, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
-        val buttons = LinearLayout(this).apply {
+        buttons = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.END
             setPadding(0, dp(12), 0, 0)
@@ -215,6 +238,10 @@ class LogActivity : Activity() {
                 marginEnd = dp(8)
             })
         buttons.addView(button("Copy") { copy() },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(8)
+            })
+        buttons.addView(button("Clear") { confirmClear() },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginEnd = dp(8)
             })

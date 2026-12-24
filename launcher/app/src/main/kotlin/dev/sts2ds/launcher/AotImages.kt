@@ -12,13 +12,19 @@ object AotImages {
     /** In the game's process, after libsts2ds is loaded and before the engine starts. */
     @JvmStatic
     fun install(publish: File) {
-        if (publish.listFiles { f -> f.name.endsWith(IMAGE_SUFFIX) }.isNullOrEmpty()) {
+        val images = publish.list { _, name -> name.endsWith(IMAGE_SUFFIX) }
+        if (images == null) {
+            LauncherLog.warn("AOT: cannot inspect staged images")
+            return
+        }
+        LauncherLog.log("AOT: ${images.size} staged images before Mono startup")
+        if (images.isEmpty()) {
             return
         }
         try {
             nativeInstall(publish.absolutePath)
         } catch (e: UnsatisfiedLinkError) {
-            LauncherLog.warn("AOT images off: ${e.message}")
+            LauncherLog.warn("AOT fallback unavailable: ${e.message}")
         }
     }
 
