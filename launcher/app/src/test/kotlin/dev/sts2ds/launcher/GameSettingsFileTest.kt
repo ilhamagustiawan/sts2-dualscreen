@@ -26,6 +26,18 @@ class GameSettingsFileTest {
     }
 
     @Test
+    fun missingVsyncDefaultsToOffAndLaterChoicesSurvive() {
+        val json = playerSettings().apply { remove("vsync") }
+        GameSettingsFile.ensurePerformanceDefaults(json, firstTime = false)
+        assertEquals("off", json.getString("vsync"))
+        for (mode in listOf("on", "adaptive", "off")) {
+            json.put("vsync", mode)
+            assertFalse(GameSettingsFile.ensurePerformanceDefaults(json, firstTime = false))
+            assertEquals(mode, json.getString("vsync"))
+        }
+    }
+
+    @Test
     fun firstTimeAppliesBalancedPresetAndWarmups() {
         val json = playerSettings()
             .put("fps_limit", 120)
@@ -143,6 +155,32 @@ class GameSettingsFileTest {
         GameSettingsFile.putRenderSize(json, 1280, 720)
         assertEquals("""{"X":1280,"Y":720}""", json.getJSONObject("fullscreen_render_size").toString())
         assertEquals(1280 to 720, GameSettingsFile.renderSize(JSONObject(json.toString())))
+    }
+
+    @Test
+    fun upgradesShaderPreloadOnceWithoutOverridingLaterChanges() {
+        val json = playerSettings().put("preload_shader_mode", "off").put("preload_vfx_tree_warmup_enabled", true)
+        GameSettingsFile.ensurePerformanceDefaults(json, firstTime = false)
+        assertTrue(json.getBoolean("preload_render_warmup_enabled"))
+        assertEquals("load_resources", json.getString("preload_shader_mode"))
+        json.put("preload_shader_mode", "off")
+        assertFalse(GameSettingsFile.ensurePerformanceDefaults(json, firstTime = false))
+        assertEquals("off", json.getString("preload_shader_mode"))
+    }
+
+    @Test
+    fun existingWarmupOptOutSurvivesUpgradeAndToggle() {
+        val json = playerSettings().put("preload_vfx_tree_warmup_enabled", false)
+        GameSettingsFile.ensurePerformanceDefaults(json, firstTime = false)
+        assertFalse(json.getBoolean("preload_render_warmup_enabled"))
+        assertEquals("off", json.getString("preload_shader_mode"))
+        GameSettingsFile.setWarmups(json, true)
+        assertTrue(json.getBoolean("preload_render_warmup_enabled"))
+        assertEquals("load_resources", json.getString("preload_shader_mode"))
+        GameSettingsFile.setWarmups(json, false)
+        assertFalse(GameSettingsFile.ensurePerformanceDefaults(json, firstTime = false))
+        assertFalse(json.getBoolean("preload_render_warmup_enabled"))
+        assertEquals("off", json.getString("preload_shader_mode"))
     }
 
     @Test

@@ -53,6 +53,18 @@ how to measure.
   8.3 s instead of 10.3 s on the Thor.
 - **Combat code warmup.** The compat pack JIT-compiles the combat code while
   the game loads (`preload_combat_code_enabled` in `settings.save`).
+- **Card and attack pipelines.** With **Pre-warm combat effects** enabled,
+  the launcher requests shader resource loading and render replicas. The
+  patched v0.114.0 pack draws copies of card holders, common attacks and
+  matching card, hit, impact and projectile effects under the startup
+  cover. At combat entry it scans mounted visuals for additional draw
+  combinations. Batches of up to six replicas are drawn over two frames.
+  The original detached scenes never enter the tree. Dynamic states that
+  only exist during actual play can still trigger first-use compilation.
+  In the game log, compare `Render replica warmup` for
+  `startup-cards-and-attacks` and `combat-mounted-visuals` with first-turn
+  hitch logs. `pipeline_delta` counts engine-wide compiles during the pass.
+  A submitted draw alone cannot establish GPU completion or cache residency.
 - **Room warmups.** As each room loads, its VFX are played once out of sight
   (the compat pack's preload options). Its animation and hit-effect warmups
   are forced off: fights still crashed with them on. That they were the

@@ -53,6 +53,7 @@ class GameSettingsFile(val file: File) {
 
         const val KEY_MSAA = "msaa"
         const val KEY_VSYNC = "vsync"
+        const val DEFAULT_VSYNC = "off"
         const val KEY_RENDER_SIZE = "fullscreen_render_size"
         const val KEY_SHADER_COMPAT = "shader_compatibility_mode"
         const val KEY_PRELOAD = "preload_enabled"
@@ -78,6 +79,8 @@ class GameSettingsFile(val file: File) {
          * reveal, so it is forced off as well (the compat pack's own in-game
          * switch can still turn it on until the next launch).
          */
+        const val KEY_RENDER_WARMUP = "preload_render_warmup_enabled"
+        const val KEY_SHADER_MODE = "preload_shader_mode"
         const val KEY_ANIMATION_WARMUP = "preload_combat_animation_warmup_mode"
         const val KEY_HIT_EFFECT_WARMUP = "preload_combat_hit_effect_warmup_enabled"
         private val FORCED_OFF: Map<String, Any> = linkedMapOf(
@@ -109,6 +112,7 @@ class GameSettingsFile(val file: File) {
         /** Always present; filled in only where missing so in-game changes stay. */
         private val BASE_DEFAULTS: Map<String, Any> = linkedMapOf(
             KEY_PRELOAD to true,
+            KEY_VSYNC to DEFAULT_VSYNC,
             "preload_startup_common_enabled" to true,
             "preload_startup_main_menu_enabled" to true,
             "preload_runtime_enabled" to true,
@@ -118,7 +122,6 @@ class GameSettingsFile(val file: File) {
             "preload_vfx_tree_warmup_scope" to "safe",
             "preload_vfx_tree_warmup_frames" to 3,
             "preload_combat_animation_warmup_frames" to 1,
-            "preload_shader_mode" to "off",
             KEY_OVERLAY to false,
         )
 
@@ -134,6 +137,8 @@ class GameSettingsFile(val file: File) {
             KEY_ANIMATION_WARMUP to "off",
             KEY_HIT_EFFECT_WARMUP to false,
             "preload_vfx_tree_warmup_enabled" to true,
+            KEY_RENDER_WARMUP to true,
+            KEY_SHADER_MODE to "load_resources",
             "preload_vfx_mode" to "hot",
             "preload_vfx_retain_cache_enabled" to true,
             "preload_gameplay_assets_enabled" to false,
@@ -143,6 +148,8 @@ class GameSettingsFile(val file: File) {
             KEY_ANIMATION_WARMUP to "off",
             KEY_HIT_EFFECT_WARMUP to false,
             "preload_vfx_tree_warmup_enabled" to false,
+            KEY_RENDER_WARMUP to false,
+            KEY_SHADER_MODE to "off",
             "preload_vfx_mode" to "off",
             "preload_vfx_retain_cache_enabled" to false,
             "preload_gameplay_assets_enabled" to false,
@@ -157,7 +164,7 @@ class GameSettingsFile(val file: File) {
          */
         private val BALANCED_PRESET: Map<String, Any> = linkedMapOf(
             KEY_MSAA to 0,
-            KEY_VSYNC to "off",
+            KEY_VSYNC to DEFAULT_VSYNC,
             KEY_FPS_LIMIT to 60,
             KEY_SKIP_INTRO to true,
         )
@@ -204,7 +211,16 @@ class GameSettingsFile(val file: File) {
                     changed = true
                 }
             } else {
-                for ((key, value) in WARMUPS_ON) changed = putIfMissing(json, key, value) || changed
+                // Older installations wrote shader mode "off" even with VFX warmups on.
+                // Migrate once and respect later edits in the game's shader settings.
+                val legacy = !json.has(KEY_RENDER_WARMUP)
+                val enabled = json.optBoolean("preload_vfx_tree_warmup_enabled", true)
+                val defaults = if (enabled) WARMUPS_ON else WARMUPS_OFF
+                for ((key, value) in defaults) changed = putIfMissing(json, key, value) || changed
+                if (legacy && enabled && json.optString(KEY_SHADER_MODE) == "off") {
+                    json.put(KEY_SHADER_MODE, "load_resources")
+                    changed = true
+                }
             }
             changed = putAll(json, FORCED_OFF) || changed
             if (json.opt(KEY_COMBAT_CODE_WARMUP) != combatCode) {

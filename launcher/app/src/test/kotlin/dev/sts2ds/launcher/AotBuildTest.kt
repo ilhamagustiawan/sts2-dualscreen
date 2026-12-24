@@ -75,6 +75,58 @@ class AotBuildTest {
     }
 
     @Test
+    fun compatibilityUpdateKeepsGameAndRuntimeButInvalidatesPatches() {
+        val compat = AotBuild.Staged(GamePrep.COMPAT_DLL_NAME, 123, 1000)
+        val runtime = AotBuild.Staged("GodotSharp.dll", 2000, 1000)
+        val staged = listOf(game, runtime, ours, compat)
+        val changed = staged - compat + compat.copy(modified = 2000)
+        val shared = AotBuild.sharedKey(staged, "t1")
+        assertEquals(shared, AotBuild.sharedKey(changed, "t1"))
+        assertNotEquals(AotBuild.ownKey(staged, shared), AotBuild.ownKey(changed, shared))
+        assertNotEquals(shared, AotBuild.sharedKey(staged - runtime + runtime.copy(size = 999), "t1"))
+    }
+
+    @Test
+    fun legacyMigrationKeepsGameAcrossPatchReplacementAndIsIdempotent() {
+        val work = tmp.newFolder()
+        val publish = tmp.newFolder()
+        val staged = listOf(game.name, ours.name, GamePrep.COMPAT_DLL_NAME).map { name ->
+            val file = File(publish, name).apply { writeText("dll") }
+            File(publish, "$name.so").writeText("native")
+            AotBuild.Staged(name, file.length(), file.lastModified())
+        }
+        val oldKey = AotBuild.key(staged.filterNot { it.name == ours.name }, "t1")
+        val record = File(work, "built.txt").apply {
+            writeText("$oldKey\n${game.name}\n${ours.name}\n${GamePrep.COMPAT_DLL_NAME}\n")
+        }
+        val own = File(work, "own.txt").apply {
+            writeText(AotBuild.key(staged.filter { it.name == ours.name }, oldKey))
+        }
+        assertFalse(AotBuild.migrateLegacy(work, publish, "different-toolchain"))
+        assertTrue(AotBuild.migrateLegacy(work, publish, "t1"))
+        assertFalse(AotBuild.migrateLegacy(work, publish, "t1"))
+        val shared = AotBuild.sharedKey(staged, "t1")
+        assertEquals(AotBuild.ownKey(staged, shared), own.readText())
+        assertEquals(staged.map { it.name }.toSet(), AotBuild.readBuilt(record, shared))
+        val kept = AotBuild.forgetOwn(record, shared, publish)
+        assertEquals(setOf(game.name), AotBuild.reusableImages(publish, kept))
+        assertEquals("native", File(publish, "sts2.dll.so").readText())
+        assertFalse(File(publish, GamePrep.COMPAT_DLL_NAME + ".so").exists())
+    }
+
+    @Test
+    fun missingOrEmptyGameImageNeedsRebuildEvenWithCompletedRecord() {
+        val publish = tmp.newFolder()
+        val tried = setOf(game.name, "native.dll")
+        assertEquals(setOf("native.dll"), AotBuild.reusableImages(publish, tried))
+        val image = File(publish, "sts2.dll.so").apply { createNewFile() }
+        assertEquals(setOf("native.dll"), AotBuild.reusableImages(publish, tried))
+        image.writeText("game")
+        assertEquals(tried, AotBuild.reusableImages(publish, tried))
+        assertFalse(game.name in AotBuild.reusableImages(publish, emptySet()))
+    }
+
+    @Test
     fun newToolchainChangesKey() {
         assertNotEquals(AotBuild.key(listOf(game), "t1"), AotBuild.key(listOf(game), "t2"))
     }

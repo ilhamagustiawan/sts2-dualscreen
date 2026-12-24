@@ -6,7 +6,7 @@
 # Android only executes files from the APK's native library directory, and
 # only extracts lib*.so there, so each file is renamed:
 #
-#   libaotld.so        musl's loader, which runs the three tools below
+#   libaotld.so        musl's loader, which runs the tools below
 #   libaotcross.so     mono-aot-cross       (NuGet, MIT)
 #   libaotas.so        as                   (Alpine binutils, GPL-3.0)
 #   libaotlink.so      ld.bfd               (Alpine binutils, GPL-3.0)
@@ -60,7 +60,7 @@ rm -rf "$root" "$OUT" && mkdir -p "$root" "$OUT"
 # 1. Packages into one root ----------------------------------------------------
 fetch "https://api.nuget.org/v3-flatcontainer/$CROSS_PKG/$MONO_VERSION/$CROSS_PKG.$MONO_VERSION.nupkg" \
   "$CACHE/dl/$CROSS_PKG.$MONO_VERSION.nupkg" "$CROSS_SHA"
-unzip -q -o "$CACHE/dl/$CROSS_PKG.$MONO_VERSION.nupkg" 'tools/mono-aot-cross' 'tools/libc++*' -d "$root"
+unzip -q -o "$CACHE/dl/$CROSS_PKG.$MONO_VERSION.nupkg" 'tools/mono-aot-cross' 'tools/opt' 'tools/llc' 'tools/libc++*' -d "$root"
 for entry in "${ALPINE_PKGS[@]}"; do
   read -r pkg pin <<<"$entry"
   fetch "$ALPINE/$pkg.apk" "$CACHE/dl/$pkg.apk" "$pin"
@@ -71,6 +71,8 @@ done
 # 2. Renamed into the jniLibs dir ----------------------------------------------
 cp "$root/lib/ld-musl-aarch64.so.1" "$OUT/libaotld.so"
 cp "$root/tools/mono-aot-cross" "$OUT/libaotcross.so"
+cp "$root/tools/opt" "$OUT/libaotopt.so"
+cp "$root/tools/llc" "$OUT/libaotllc.so"
 cp "$root/usr/bin/as" "$OUT/libaotas.so"
 cp "$root/usr/bin/ld.bfd" "$OUT/libaotlink.so"
 for soname in "${LIBS[@]}"; do

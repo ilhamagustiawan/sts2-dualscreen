@@ -27,6 +27,9 @@ class AotToolchain(context: Context) {
     private val assembler = File(nativeDir, "libaotas.so")
     private val linker = File(nativeDir, "libaotlink.so")
 
+    private val opt = File(nativeDir, "libaotopt.so")
+    private val llc = File(nativeDir, "libaotllc.so")
+
     enum class Inlining { ON, OFF }
 
     /** False in an APK built without the toolchain. */
@@ -35,7 +38,7 @@ class AotToolchain(context: Context) {
 
     /** Changes with every toolchain, so images it built are known stale. */
     val version: String
-        get() = "${compiler.length()}:${assembler.length()}:${linker.length()}"
+        get() = "${compiler.length()}:${assembler.length()}:${linker.length()}:llvm1:${opt.length()}:${llc.length()}"
 
     /** Links each packed library to its soname; cheap when nothing changed. */
     fun prepare() {
@@ -50,13 +53,40 @@ class AotToolchain(context: Context) {
     }
 
     /** `--aot=asmonly`: [dll] in [publish] to assembly [out], against what the game loads. */
-    fun compile(dll: String, publish: File, out: File, tmp: File, inlining: Inlining, log: File) {
+    fun compile(dll: String, publish: File, out: File, tmp: File, inlining: Inlining, log: File, llvm: File?) {
         val args = mutableListOf(compiler.absolutePath)
         // A Harmony detour misses copies inlined into callers.
         if (inlining == Inlining.OFF) args += "-O=-inline"
-        args += "--aot=asmonly,mtriple=$TRIPLE,outfile=${out.absolutePath},temp-path=${tmp.absolutePath}"
+        var options = "--aot=asmonly,mtriple=$TRIPLE,outfile=$out,temp-path=$tmp"
+        if (llvm != null) {
+            args += "--llvm"
+            // Leave bitcode for the launcher to run opt and llc through musl.
+            options += ",llvm,no-opt,llvm-outfile=$llvm"
+        }
+        args += options
         args += dll
         run(args, publish, log, mapOf("MONO_PATH" to publish.absolutePath))
+    }
+
+    // Mirror Mono 9.0.7's ARM64 pipeline including GC safepoints and unwind data.
+    fun optimize(source: File, llvm: File, log: File, progress: AotBuild.Progress) {
+        val tmp = source.parentFile!!
+        val bc = File("$source.bc")
+        val optimized = File("$source.opt.bc")
+        if (bc.length() == 0L) throw IOException("Missing LLVM bitcode")
+        progress.onProgress(AotProgress.Llvm.OPTIMIZE)
+        LauncherLog.log("Game compilation: optimizing sts2.dll (${bc.length()} bytes)")
+        run(listOf(opt.absolutePath, "-f", "-disable-tail-calls", "-passes=default<O2>,place-safepoints",
+            "-spp-all-backedges", "-o", optimized.path, bc.path), tmp, log)
+        bc.delete()
+        progress.onProgress(AotProgress.Llvm.ARM64)
+        LauncherLog.log("Game compilation: generating ARM64 code for sts2.dll")
+        run(listOf(llc.absolutePath, "-enable-implicit-null-checks", "-disable-fault-maps",
+            "-march=aarch64", "-asm-verbose=false", "-mtriple=$TRIPLE", "-disable-gnu-eh-frame",
+            "-enable-mono-eh-frame", "-mono-eh-frame-symbol=mono_aot_sts2_eh_frame",
+            "-disable-tail-calls", "-relocation-model=pic", "-filetype=obj",
+            "-o", llvm.path, optimized.path), tmp, log)
+        if (llvm.length() == 0L) throw IOException("Missing LLVM object")
     }
 
     fun assemble(source: File, obj: File, log: File) {
@@ -64,11 +94,14 @@ class AotToolchain(context: Context) {
     }
 
     /** --no-relax: Mono rewrites its PLT entries at run time and expects them as emitted. */
-    fun link(obj: File, image: File, soname: String, log: File) {
-        val args = listOf(
+    fun link(obj: File, image: File, soname: String, log: File, llvm: File?) {
+        val args = mutableListOf(
             linker.absolutePath, "-shared", "--no-relax", "-z", "noexecstack",
             "-soname", soname, "-o", image.absolutePath, obj.absolutePath,
         )
+        if (llvm != null) {
+            args += listOf(llvm.path, "-z", "defs", "--as-needed", "/system/lib64/libm.so", "/system/lib64/libc.so")
+        }
         run(args, obj.parentFile!!, log)
     }
 

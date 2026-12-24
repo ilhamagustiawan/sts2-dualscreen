@@ -229,27 +229,43 @@ the user's own copy and never leave it.
 
 - **Toolchain in the APK** (`make toolchain`, `tools/aot/make-toolchain.sh`):
   `mono-aot-cross` 9.0.7 for linux-musl-arm64 hosts (NuGet), GNU `as` and
-  `ld` and their libraries (Alpine 3.21, aarch64), musl's loader. 24 MB, all
+  `ld` and their libraries (Alpine 3.21, aarch64), musl's loader and LLVM
+  tools from the same NuGet package. About 133 MiB unpacked, all
   pinned by SHA-256. Packed as `lib*.so` so they land in the native library
   directory, the one place an app targeting API 29 and above may execute
   files from; the app keeps targeting API 35. `AotToolchain` links each
   library back to its soname under `files/aot/lib` and runs each tool as
-  `libaotld.so --library-path files/aot/lib <tool>`. LLVM (`llc`, `opt`,
-  57 MB each) stays out.
-- **When it runs** (`AotBuild`): on Play, after `GamePrep` has staged the
-  assemblies, behind "Compiling game code… n of m" and a bar in the
-  launcher; a few CPUs at once, biggest assembly first. Each tool is a
-  process of its own, so a crash costs that image only; leaving the
-  launcher kills them.
-- **What is rebuilt.** An image is valid only against the exact assemblies
-  it was compiled with, so one key (every staged DLL's name, size and time,
-  plus the toolchain) covers them all. A new key, after a game update or an
-  APK that changes a runtime DLL, deletes every image and compiles again.
-  The app's own `STS2Mobile.dll` and `STS2DualScreen.dll` have a key of
-  their own (`files/aot/own.txt`): nothing references them, so an APK that
-  changes only them rebuilds only them. Staging rewrites only DLLs whose
-  bytes changed, so the others keep their key. Within a key the work
-  resumes: `files/aot/built.txt` lists what was tried.
+  `libaotld.so --library-path files/aot/lib <tool>`.
+- **On-device LLVM compilation** runs on Play with AOT enabled. The launcher
+  compiles dependencies with regular Mono AOT in parallel, then processes
+  `sts2.dll` alone to limit peak memory. Mono 9.0.7 emits assembly and
+  bitcode with `llvm,no-opt`. The launcher calls `opt` and `llc` directly
+  through musl, preserving Mono's O2 pipeline, GC safepoints and ARM64
+  exception frame symbol. GNU as and ld combine both objects and resolve
+  libc and libm calls against Android. The Mac only packages the tools.
+- **Launch progress.** The library count covers only pending non-game
+  assemblies. LLVM starts a separate bar for bitcode, optimization, ARM64
+  generation and linking. The clock measures elapsed time since AOT preparation
+  started. Remaining time and bar fill are estimates based on the last
+  completed duration of each stage on the device, initially using Thor
+  timings. An overdue stage hides the estimate until the next stage.
+  The launcher reports a Mono retry separately if LLVM fails.
+- **Verification**. Check the launcher log for `Game compilation: installed sts2.dll.so`
+  and the debug game log for `AOT image sts2.dll.so mapped`. A failed LLVM
+  stage logs its error and retries regular Mono AOT. The launcher caches
+  that fallback until the next invalidation. To force a retry, turn AOT
+  off and launch once, then turn it back on and launch again.
+- **What is rebuilt.** The shared key covers the game, runtime dependencies
+  and toolchain. A change to those inputs invalidates every image. The entry
+  shim (`STS2Mobile.dll`), `STS2DualScreen.dll` and `STS2AndroidPortCompat.dll`
+  depend on the shared group and have a separate key in `files/aot/own.txt`.
+  A change to any of those three rebuilds just that group. A shader-only
+  overlay change leaves both groups alone. Staging preserves the modification
+  times of unchanged DLLs. The launcher checks the previous cache key before
+  replacing the compatibility DLL so upgrades can reuse completed work.
+  A missing or empty `sts2.dll.so` triggers another game build even if
+  `files/aot/built.txt` lists it. Look for `AOT: reusing cached sts2.dll.so`
+  in the launcher log to verify reuse.
 - **Patched methods.** The assemblies the game's patches touch compile with
   `-O=-inline`, as `make aot` does, and the images' code is made writable for
   Harmony (`ds_aot_unlock`). On a device whose SELinux policy refuses

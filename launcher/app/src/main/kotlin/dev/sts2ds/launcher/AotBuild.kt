@@ -5,13 +5,9 @@
 //
 //   publish/sts2.dll  →  AotToolchain: compile, assemble, link  →  publish/sts2.dll.so
 //
-// An image is only valid against the exact assemblies it was compiled with,
-// so one key covers them all: any staged DLL that changes (an update, a new
-// APK) or a new toolchain deletes every image and starts over. The app's own
-// assemblies are the exception: nothing else references them, so they have
-// a key of their own, and a new APK rebuilds only them. Within a key the
-// work resumes: files/aot/built.txt lists the assemblies already tried.
-// Whatever fails stays on the JIT, as without AOT.
+// Game and runtime images share a key. The entry, dual-screen and compatibility
+// assemblies depend on that group, but the game does not reference them.
+// Their separate key lets an APK change patches without recompiling the game.
 
 package dev.sts2ds.launcher
 
@@ -33,8 +29,9 @@ object AotBuild {
     /** The compiler's answer for the Windows native DLLs the depot carries: not IL. */
     private const val NOT_IL = "Can not open image"
 
-    /** The app's own assemblies: the entry and the bottom screen. No other assembly references them. */
-    private val OWN = setOf("STS2Mobile.dll", "STS2DualScreen.dll")
+    private val LEGACY_OWN = setOf("STS2Mobile.dll", "STS2DualScreen.dll")
+    private val OWN = LEGACY_OWN + GamePrep.COMPAT_DLL_NAME
+    private const val GAME = "sts2.dll"
 
     /** At most this many compiles at once: each holds its assembly's whole IR. */
     private const val MAX_JOBS = 6
@@ -48,7 +45,7 @@ object AotBuild {
     )
 
     fun interface Progress {
-        fun onProgress(done: Int, total: Int)
+        fun onProgress(event: AotProgress)
     }
 
     /**
@@ -62,7 +59,7 @@ object AotBuild {
         val builtFile = File(work, BUILT_FILE)
         val ownFile = File(work, OWN_FILE)
         val dlls = publish.listFiles { f -> f.name.endsWith(DLL_SUFFIX) }.orEmpty().toList()
-        val staged = dlls.map { Staged(it.name, it.length(), it.lastModified()) }
+        val staged = dlls.map(::stagedFile)
         val key = sharedKey(staged, toolchain.version)
         val ownKey = ownKey(staged, key)
 
@@ -76,15 +73,18 @@ object AotBuild {
             built = forgetOwn(builtFile, key, publish)
         }
         ownFile.writeText(ownKey)
-        val todo = pending(dlls, built.orEmpty())
-        if (todo.isEmpty()) return true
+        val completed = built.orEmpty()
+        val reusable = reusableImages(publish, completed)
+        if (GAME in reusable) LauncherLog.log("AOT: reusing cached $GAME.so")
+        val pending = pending(dlls, reusable)
+        val todo = pending.filterNot { it.name == GAME }
+        val gamePending = pending.size != todo.size
+        if (pending.isEmpty()) return true
 
         toolchain.prepare()
         val started = System.nanoTime()
-        val total = dlls.size
-        var done = total - todo.size
         var images = 0
-        progress.onProgress(done, total)
+        if (todo.isNotEmpty()) progress.onProgress(AotProgress.Libraries(0, todo.size))
         val pool = Executors.newFixedThreadPool(jobs())
         val finished = ExecutorCompletionService<Pair<String, Boolean>>(pool)
         try {
@@ -92,12 +92,11 @@ object AotBuild {
                 finished.submit { dll.name to buildOne(toolchain, publish, work, dll.name) }
             }
             // In the order they finish; each is recorded so a stop resumes after it.
-            repeat(todo.size) {
+            repeat(todo.size) { index ->
                 val (name, image) = finished.take().get()
                 if (image) images++
                 builtFile.appendText("$name\n")
-                done++
-                progress.onProgress(done, total)
+                progress.onProgress(AotProgress.Libraries(index + 1, todo.size))
             }
         } catch (e: ExecutionException) {
             throw e.cause ?: e
@@ -105,7 +104,19 @@ object AotBuild {
             // An interrupt here interrupts each compile, which kills its process.
             pool.shutdownNow()
         }
-        LauncherLog.log("AOT: built $images images of ${todo.size} assemblies in ${(System.nanoTime() - started) / 1_000_000_000} s")
+        // Run the memory-intensive LLVM job by itself after the smaller images.
+        if (gamePending) {
+            progress.onProgress(AotProgress.Llvm.BITCODE)
+            val name = GAME
+            if (buildOne(toolchain, publish, work, name, llvmProgress = progress)) {
+                images++
+            } else {
+                progress.onProgress(AotProgress.Fallback)
+                if (buildOne(toolchain, publish, work, name)) images++
+            }
+            builtFile.appendText("$name\n")
+        }
+        LauncherLog.log("AOT: built $images images of ${pending.size} assemblies in ${(System.nanoTime() - started) / 1_000_000_000} s")
         return true
     }
 
@@ -118,6 +129,39 @@ object AotBuild {
 
     /** One staged assembly; the key is made of these. */
     data class Staged(val name: String, val size: Long, val modified: Long)
+
+    private fun stagedFile(file: File) = Staged(file.name, file.length(), file.lastModified())
+
+    // A completed record can outlive a removed image (e.g. make aot-remove).
+    internal fun reusableImages(publish: File, completed: Set<String>): Set<String> {
+        val game = File(publish, GAME + IMAGE_SUFFIX)
+        return if (game.isFile && game.length() > 0) completed else completed - GAME
+    }
+
+    /** Validate the previous APK's record before GamePrep replaces the compatibility DLL. */
+    internal fun migrateLegacy(work: File, publish: File, toolchain: String): Boolean {
+        val record = File(work, BUILT_FILE)
+        if (!record.isFile) return false
+        val dlls = publish.listFiles { f -> f.name.endsWith(DLL_SUFFIX) } ?: return false
+        val staged = dlls.map(::stagedFile)
+        if (staged.none { it.name == GamePrep.COMPAT_DLL_NAME }) return false
+        val oldKey = key(staged.filter { it.name !in LEGACY_OWN }, toolchain)
+        val tried = readBuilt(record, oldKey) ?: return false
+        val newKey = sharedKey(staged, toolchain)
+        val own = File(work, OWN_FILE)
+        // A stale own record must stay stale so ensure() refreshes these images.
+        if (own.isFile && own.readText() == key(staged.filter { it.name in LEGACY_OWN }, oldKey)) {
+            own.writeText(ownKey(staged, newKey))
+        }
+        writeRecord(record, newKey, tried)
+        return true
+    }
+
+    private fun writeRecord(record: File, key: String, tried: Set<String>) {
+        val temp = File(record.parentFile, record.name + PART_SUFFIX)
+        temp.writeText((listOf(key) + tried).joinToString("\n", postfix = "\n"))
+        if (!temp.renameTo(record)) throw IOException("Cannot replace AOT record")
+    }
 
     fun key(staged: List<Staged>, toolchain: String): String {
         val digest = MessageDigest.getInstance("SHA-256")
@@ -142,7 +186,7 @@ object AotBuild {
         for (name in OWN) {
             removeImage(File(publish, name + IMAGE_SUFFIX))
         }
-        record.writeText((listOf(key) + kept).joinToString("\n", postfix = "\n"))
+        writeRecord(record, key, kept)
         return kept
     }
 
@@ -159,7 +203,10 @@ object AotBuild {
         dlls.filter { it.name !in built }.sortedByDescending { it.length() }
 
     /** Compile, assemble, link; true when [name]'s image is in place. */
-    private fun buildOne(toolchain: AotToolchain, publish: File, work: File, name: String): Boolean {
+    private fun buildOne(
+        toolchain: AotToolchain, publish: File, work: File, name: String,
+        llvmProgress: Progress? = null,
+    ): Boolean {
         val tmp = File(work, "tmp/$name").apply { deleteRecursively(); mkdirs() }
         val log = File(tmp, "log")
         val image = File(publish, name + IMAGE_SUFFIX)
@@ -168,15 +215,24 @@ object AotBuild {
             val source = File(tmp, "$name.s")
             val obj = File(tmp, "$name.o")
             val inlining = if (name in NO_INLINE) AotToolchain.Inlining.OFF else AotToolchain.Inlining.ON
-            toolchain.compile(name, publish, source, tmp, inlining, log)
+            val llvm = if (llvmProgress != null) File(tmp, "$name.llvm.o") else null
+            if (llvmProgress != null) LauncherLog.log("Game compilation: emitting bitcode for $name")
+            toolchain.compile(name, publish, source, tmp, inlining, log, llvm)
+            if (llvm != null && llvmProgress != null) {
+                toolchain.optimize(source, llvm, log, llvmProgress)
+                llvmProgress.onProgress(AotProgress.Llvm.LINK)
+            }
             toolchain.assemble(source, obj, log)
             // Written aside, then renamed: Mono never sees half an image.
-            toolchain.link(obj, part, name + IMAGE_SUFFIX, log)
+            toolchain.link(obj, part, name + IMAGE_SUFFIX, log, llvm)
             if (!part.renameTo(image)) throw IOException("could not rename $part")
+            if (llvmProgress != null) LauncherLog.log("Game compilation: installed ${image.name} (${image.length()} bytes)")
             return true
         } catch (e: IOException) {
             val output = if (log.isFile) log.readText() else ""
-            if (output.contains(NOT_IL)) {
+            if (llvmProgress != null) {
+                LauncherLog.warn("Game compilation: $name failed, retrying with standard compilation: ${e.message} ${output.takeLast(500)}")
+            } else if (output.contains(NOT_IL)) {
                 LauncherLog.debug("AOT: $name is not IL")
             } else {
                 LauncherLog.warn("AOT: $name stays on the JIT: ${e.message}: ${output.lineSequence().lastOrNull { it.isNotBlank() }.orEmpty()}")

@@ -162,6 +162,9 @@ object GamePrep {
             }
             state.edit().putString("bcl_stamp", bclStamp).commit()
         }
+        if (cachedCompat == null && AotBuild.migrateLegacy(File(files, "aot"), publish, AotToolchain(context).version)) {
+            LauncherLog.log("AOT: migrated existing cache before staging compatibility pack")
+        }
         stageCompatFile(compat.dll, File(publish, COMPAT_DLL_NAME), cachedCompat == null)
 
         val gameStamp = "${gameDir.absolutePath}:$dllSha:$bclStamp"
@@ -262,6 +265,7 @@ object GamePrep {
                         "render ${if (w > 0) "${w}x$h" else "native"}, msaa ${json.opt(GameSettingsFile.KEY_MSAA)}, " +
                         "vsync ${json.opt(GameSettingsFile.KEY_VSYNC)}, fps_limit ${json.opt(GameSettingsFile.KEY_FPS_LIMIT)}, " +
                         "skip_intro ${json.opt(GameSettingsFile.KEY_SKIP_INTRO)}, warmups ${GameSettingsFile.warmupsEnabled(json)}, " +
+                        "shader ${json.opt(GameSettingsFile.KEY_SHADER_MODE)}, replicas ${json.opt(GameSettingsFile.KEY_RENDER_WARMUP)}, " +
                         "combat_code ${settings.combatCodeWarmup}, vfx_pool ${settings.vfxPool}" +
                         if (firstTime) " (defaults applied)" else ""
                 )

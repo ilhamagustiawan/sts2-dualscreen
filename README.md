@@ -50,10 +50,9 @@ map** and your **card piles** live on the lower touchscreen.
 - **Fewer combat stutters**: combat code compiled while loading, effects
   pre-warmed per room and reused within it, assets preloaded, and compiled
   shaders kept between sessions.
-- **Native code**: before the first launch and after each update, the game's
-  code is compiled ahead of time on the device (about half a minute on the
-  Thor), so it starts faster and skips most first-use compiles. Settings can
-  turn it off.
+- **Native code**. The launcher compiles the game on your handheld before
+  you play. The first launch after a game update can take several minutes.
+  Later launches reuse the compiled files. You can turn compilation off in Settings.
 
 ## Install
 

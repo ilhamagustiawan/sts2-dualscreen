@@ -1,0 +1,19 @@
+diff --git a/STS2AndroidPortCompat/Patches/SettingsPatches.cs b/STS2AndroidPortCompat/Patches/SettingsPatches.cs
+index 8ab7e86..0042a88 100644
+--- a/STS2AndroidPortCompat/Patches/SettingsPatches.cs
++++ b/STS2AndroidPortCompat/Patches/SettingsPatches.cs
+@@ -38,12 +38,12 @@ public static class SettingsPatches
+         {
+             Directory.CreateDirectory(Path.GetDirectoryName(markerPath) ?? AppPaths.AccountRoot);
+             var settings = SaveManager.Instance.SettingsSave;
+-            settings.VSync = VSyncType.On;
++            settings.VSync = VSyncType.Off;
+             settings.AspectRatioSetting = AspectRatioSetting.Auto;
+             settings.Msaa = 0;
+             SaveManager.Instance.SaveSettings();
+             File.WriteAllText(markerPath, "1");
+-            PatchHelper.Log("Applied reference mobile defaults (first launch): VSync=On, AspectRatio=Auto, Msaa=None.");
++            PatchHelper.Log("Applied reference mobile defaults (first launch): VSync=Off, AspectRatio=Auto, Msaa=None.");
+         }
+         catch (Exception exception)
+         {

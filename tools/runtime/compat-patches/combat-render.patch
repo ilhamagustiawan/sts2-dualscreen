@@ -1,0 +1,76 @@
+diff --git a/STS2AndroidPortCompat/Patches/RenderReplicaWarmup.cs b/STS2AndroidPortCompat/Patches/RenderReplicaWarmup.cs
+index 6536c30..614aa04 100644
+--- a/STS2AndroidPortCompat/Patches/RenderReplicaWarmup.cs
++++ b/STS2AndroidPortCompat/Patches/RenderReplicaWarmup.cs
+@@ -10,6 +10,13 @@ namespace STS2Mobile.Patches;
+ internal sealed class RenderReplicaWarmup : IDisposable
+ {
+     private const int BatchSize = 6;
++    private readonly ulong _started = Time.GetTicksMsec();
++    private readonly long _pipelinesBefore = PipelineCount();
++
++    private static long PipelineCount() =>
++        (long)Performance.GetMonitor(Performance.Monitor.PipelineCompilationsCanvas)
++        + (long)Performance.GetMonitor(Performance.Monitor.PipelineCompilationsDraw)
++        + (long)Performance.GetMonitor(Performance.Monitor.PipelineCompilationsSpecialization);
+     private static readonly Dictionary<ulong, Resource> PinnedResources = new();
+     private static readonly HashSet<DrawKey> Submitted = new();
+     private static Texture2D _white;
+@@ -477,7 +484,7 @@ internal sealed class RenderReplicaWarmup : IDisposable
+
+     internal void LogSummary(string scope)
+     {
+-        PatchHelper.Log($"Render replica warmup: scope={scope} submitted={Drawn} reused={Reused} skipped={Skipped} failed={Failed} scripted_static_only={Scripted} peak_batch={PeakBatch} post_draws={PostDraws} pinned_resources={PinnedResourceCount}; submission is not GPU completion or disk-cache proof.");
++        PatchHelper.Log($"Render replica warmup: scope={scope} elapsed_ms={Time.GetTicksMsec() - _started} pipeline_delta={PipelineCount() - _pipelinesBefore} submitted={Drawn} reused={Reused} skipped={Skipped} failed={Failed} scripted_static_only={Scripted} peak_batch={PeakBatch} post_draws={PostDraws} pinned_resources={PinnedResourceCount}; submission is not GPU completion or disk-cache proof.");
+     }
+
+     private static bool Valid(GodotObject value) => value != null && GodotObject.IsInstanceValid(value);
+diff --git a/STS2AndroidPortCompat/Patches/RenderWarmupPatches.cs b/STS2AndroidPortCompat/Patches/RenderWarmupPatches.cs
+index 3cecb8d..06d306b 100644
+--- a/STS2AndroidPortCompat/Patches/RenderWarmupPatches.cs
++++ b/STS2AndroidPortCompat/Patches/RenderWarmupPatches.cs
+@@ -25,7 +25,13 @@ internal static class RenderWarmupPatches
+                 return;
+             ulong started = Time.GetTicksMsec();
+             using var warmup = new RenderReplicaWarmup(owner, isActive: () => IsEnabled);
+-            var paths = new SortedSet<string>(AndroidStartupLoadingScreen.GetWarmupScenePathsForMode("full"), StringComparer.Ordinal);
++            // Focus the loading pass on shared attack effects and card presentation.
++            // Scan room-specific visuals separately when their actual materials exist.
++            var paths = new SortedSet<string>(AndroidStartupLoadingScreen.GetWarmupScenePathsForMode("hot"), StringComparer.Ordinal)
++            {
++                "res://scenes/cards/holders/hand_card_holder.tscn",
++                "res://scenes/cards/holders/selected_hand_card_holder.tscn",
++            };
+             CollectScenes("res://scenes/vfx", paths);
+             int loaded = 0, failed = 0, missing = 0;
+             foreach (string path in paths)
+@@ -68,11 +74,7 @@ internal static class RenderWarmupPatches
+                     await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+                 }
+             }
+-            // Also cover currently mounted menu visuals, without running their
+-            // callbacks again. Creature/background visuals are covered per room.
+-            if (Alive(owner) && IsEnabled)
+-                await warmup.WarmAsync(owner);
+-            warmup.LogSummary("startup-static-vfx-and-menu");
++            warmup.LogSummary("startup-cards-and-attacks");
+             PatchHelper.Log($"Render replica scenes: discovered={paths.Count} loaded={loaded} missing={missing} failed={failed} elapsed_ms={Time.GetTicksMsec() - started}; runtime-generated visuals/animation states are not certified.");
+         }
+         finally
+@@ -112,7 +114,15 @@ internal static class RenderWarmupPatches
+         {
+             string logical = file.EndsWith(".remap", StringComparison.OrdinalIgnoreCase) ? file[..^6] : file;
+             if (logical.EndsWith(".tscn", StringComparison.OrdinalIgnoreCase) || logical.EndsWith(".scn", StringComparison.OrdinalIgnoreCase))
+-                scenes.Add(path + "/" + logical);
++            {
++                string scene = path + "/" + logical;
++                if (scene.Contains("card", StringComparison.OrdinalIgnoreCase)
++                    || scene.Contains("attack", StringComparison.OrdinalIgnoreCase)
++                    || scene.Contains("impact", StringComparison.OrdinalIgnoreCase)
++                    || scene.Contains("hit_", StringComparison.OrdinalIgnoreCase)
++                    || scene.Contains("projectile", StringComparison.OrdinalIgnoreCase))
++                    scenes.Add(scene);
++            }
+         }
+         foreach (string child in directory.GetDirectories())
+             if (!child.StartsWith(".", StringComparison.Ordinal))

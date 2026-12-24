@@ -158,7 +158,7 @@ class SettingsActivity : Activity() {
             { if (it > 0) "${it}×" else getString(R.string.settings_msaa_off) },
         ) { level -> edit("msaa → $level") { it.put(GameSettingsFile.KEY_MSAA, level) } }
         choose(
-            R.id.sp_vsync, GameSettingsFile.VSYNC_MODES, settingsJson.optString(GameSettingsFile.KEY_VSYNC, "on"),
+            R.id.sp_vsync, GameSettingsFile.VSYNC_MODES, settingsJson.optString(GameSettingsFile.KEY_VSYNC, GameSettingsFile.DEFAULT_VSYNC),
             { it.replaceFirstChar(Char::uppercase) },
         ) { mode -> edit("vsync → $mode") { it.put(GameSettingsFile.KEY_VSYNC, mode) } }
 

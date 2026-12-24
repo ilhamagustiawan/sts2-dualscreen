@@ -3,10 +3,8 @@
 // Modelled on SilksongAndroid's LauncherActivity and SetupActivity (MIT,
 // https://github.com/jakobkhansen/SilksongAndroid). The page is a guided one:
 // one primary button that always does the next step, the setup steps under
-// the menu until the game is ready, then an info line with the Steam Cloud status. There is
-// nothing to compile for STS2, so "set up" is just the depot download (run by
-// DownloadService so it survives the screen going off), and launching runs
-// GamePrep and starts the Godot activity.
+// the menu until the game is ready, then an info line with the Steam Cloud status.
+// GamePrep stages the game, AotBuild compiles missing images, then Godot starts.
 //
 // Cloud saves go through SaveSync: a pull before each launch and a push after
 // it, both automatic by default. The push is owed from the moment the game
@@ -28,6 +26,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.format.DateUtils
@@ -332,7 +331,7 @@ class LauncherActivity : Activity() {
         // Setup steps until the game is ready; then the info line.
         val ready = stage == Stage.READY
         groupSteps.visibility = if (ready) View.GONE else View.VISIBLE
-        groupInfo.visibility = if (ready) View.VISIBLE else View.GONE
+        groupInfo.visibility = if (ready && !launching) View.VISIBLE else View.GONE
         txtAccount.text = c?.accountName ?: getString(R.string.step_account_todo)
         txtVersion.text = GamePrep.version(this)
         val beta = DepotLocation.installedBranch(this) == SettingsStore.BRANCH_BETA
@@ -764,22 +763,96 @@ class LauncherActivity : Activity() {
         }
     }
 
-    /** Native code for the staged assemblies (AotBuild); a failure only costs the JIT. */
+    /** The launcher owns the timer. Compiler events arrive from the IO dispatcher. */
+    private inner class CompilationDisplay {
+        private val timings = getSharedPreferences("llvm_timings", MODE_PRIVATE)
+        private val started = SystemClock.elapsedRealtime()
+        private var stepStarted = started
+        private var current: AotProgress? = null
+        private var ticker: Job? = null
+        private var closed = false
+
+        fun update(event: AotProgress) {
+            if (closed) return
+            val now = SystemClock.elapsedRealtime()
+            val previous = current
+            if (previous is AotProgress.Llvm && event is AotProgress.Llvm) record(previous, now)
+            if ((event is AotProgress.Llvm && previous !is AotProgress.Llvm) || event == AotProgress.Fallback) {
+                barLaunch.reset()
+            }
+            stepStarted = now
+            current = event
+            render()
+            if (ticker == null) {
+                ticker = uiScope.launch {
+                    while (true) {
+                        delay(1000)
+                        render()
+                    }
+                }
+            }
+        }
+
+        private fun render() {
+            val now = SystemClock.elapsedRealtime()
+            val elapsed = DateUtils.formatElapsedTime((now - started) / 1000)
+            txtStatus.text = when (val event = current) {
+                is AotProgress.Libraries -> {
+                    barLaunch.setProgress(event.done.toFloat() / event.total)
+                    getString(R.string.launcher_status_aot, event.done, event.total, elapsed)
+                }
+                is AotProgress.Llvm -> {
+                    val estimate = event.estimate((now - stepStarted) / 1000) { timings.getLong(it.name, 0) }
+                    barLaunch.setProgress(estimate.fraction)
+                    val remaining = estimate.secondsLeft
+                    val eta = when {
+                        remaining == null -> getString(R.string.llvm_longer)
+                        remaining < 60 -> getString(R.string.llvm_under_minute)
+                        else -> getString(R.string.llvm_remaining, (remaining + 59) / 60)
+                    }
+                    val action = when (event) {
+                        AotProgress.Llvm.BITCODE -> R.string.llvm_bitcode
+                        AotProgress.Llvm.OPTIMIZE -> R.string.llvm_optimize
+                        AotProgress.Llvm.ARM64 -> R.string.llvm_arm64
+                        AotProgress.Llvm.LINK -> R.string.llvm_link
+                    }
+                    getString(R.string.launcher_status_llvm, event.ordinal + 1, AotProgress.Llvm.entries.size,
+                        getString(action), elapsed, eta)
+                }
+                AotProgress.Fallback -> getString(R.string.llvm_fallback, elapsed)
+                null -> return
+            }
+        }
+
+        private fun record(step: AotProgress.Llvm, now: Long) {
+            val seconds = ((now - stepStarted + 500) / 1000).coerceAtLeast(1)
+            timings.edit().putLong(step.name, seconds).apply()
+        }
+
+        fun finished() {
+            if (current == AotProgress.Llvm.LINK) record(AotProgress.Llvm.LINK, SystemClock.elapsedRealtime())
+        }
+
+        fun close() {
+            closed = true
+            ticker?.cancel()
+        }
+    }
+
     private suspend fun prepareAot() {
         val publish = GamePrep.publishDir(this)
+        val display = CompilationDisplay()
         try {
             runInterruptible(Dispatchers.IO) {
                 if (settings.aot) {
-                    AotBuild.ensure(this, publish) { done, total ->
-                        runOnUiThread {
-                            txtStatus.text = getString(R.string.launcher_status_aot, done, total)
-                            barLaunch.setProgress(done.toFloat() / total)
-                        }
+                    AotBuild.ensure(this, publish) { event ->
+                        runOnUiThread { display.update(event) }
                     }
                 } else {
                     AotBuild.remove(this, publish)
                 }
             }
+            display.finished()
         } catch (e: CancellationException) {
             throw e
         } catch (e: AotBuild.CleanupFailure) {
@@ -787,6 +860,8 @@ class LauncherActivity : Activity() {
         } catch (e: Exception) {
             if (!settings.aot) throw e
             LauncherLog.warn("AOT preparation incomplete, Mono may use existing images: ${e.message ?: e.javaClass.simpleName}")
+        } finally {
+            display.close()
         }
     }
 
@@ -805,6 +880,8 @@ class LauncherActivity : Activity() {
                 val offline = prepared.offlineTuple
                 if (offline != null) OfflineGuard.beforeLaunch(this@LauncherActivity, offline)
 
+                txtStatus.text = getString(R.string.launcher_starting_game)
+                barLaunch.setProgress(1f)
                 LauncherLog.log("Starting the game")
                 // Owed from now on, and on disk so it outlives this process.
                 if (creds != null) settings.pendingPush = true
