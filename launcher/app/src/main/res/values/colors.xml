@@ -35,4 +35,6 @@
     <color name="menu_disabled">#7D778A</color>
     <color name="menu_pressed">#26F2C94C</color>
     <color name="card_fill">#B3120F1A</color>
+    <color name="band_foot">#F2120F1A</color>
+    <color name="band_middle">#CC120F1A</color>
 </resources>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Darkens the foot of the key art, so text on it stays legible. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient
+        android:angle="90"
+        android:centerColor="@color/band_middle"
+        android:centerY="0.45"
+        android:endColor="@android:color/transparent"
+        android:startColor="@color/band_foot" />
+</shape>
