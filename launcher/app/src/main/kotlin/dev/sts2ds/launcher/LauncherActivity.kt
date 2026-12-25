@@ -2,11 +2,9 @@
 //
 // Modelled on SilksongAndroid's LauncherActivity and SetupActivity (MIT,
 // https://github.com/jakobkhansen/SilksongAndroid). The page is a guided one:
-// one primary button that always does the next step, the setup steps under
-// the menu until the game is ready, then an info line with the Steam Cloud status. There is
-// nothing to compile for STS2, so "set up" is just the depot download (run by
-// DownloadService so it survives the screen going off), and launching runs
-// GamePrep and starts the Godot activity.
+// one primary button that always does the next step, with a status line, a
+// detail line and one progress bar beside it. Rare actions are under More.
+// GamePrep stages the game, AotBuild compiles missing images, then Godot starts.
 //
 // Cloud saves go through SaveSync: a pull before each launch and a push after
 // it, both automatic by default. The push is owed from the moment the game
@@ -28,13 +26,10 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.text.SpannableStringBuilder
-import android.text.Spanned
 import android.text.format.DateUtils
-import android.text.style.ForegroundColorSpan
 import android.view.View
 import android.widget.Button
-import android.widget.ProgressBar
+import android.widget.PopupMenu
 import android.widget.TextView
 import android.widget.Toast
 import com.godot.game.GodotApp
@@ -89,26 +84,9 @@ class LauncherActivity : Activity() {
     private var focusOwed = true
 
     private lateinit var txtStatus: TextView
-    private lateinit var txtBranchChip: TextView
+    private lateinit var txtDetail: TextView
     private lateinit var btnPrimary: Button
-    private lateinit var barLaunch: LoadingBar
-    private lateinit var barStep: LoadingBar
-    private lateinit var btnUpdate: Button
-    private lateinit var stepAccount: View
-    private lateinit var stepGame: View
-    private lateinit var groupSteps: View
-    private lateinit var groupInfo: View
-    private lateinit var txtAccount: TextView
-    private lateinit var txtVersion: TextView
-    private lateinit var txtCloudStatus: TextView
-    private lateinit var groupCloud: View
-    private lateinit var btnSync: Button
-    private lateinit var spinCloud: ProgressBar
-    private lateinit var txtLogTail: TextView
-
-    private val logListener = LauncherLog.Listener { line, _ ->
-        runOnUiThread { txtLogTail.text = line }
-    }
+    private lateinit var barProgress: LoadingBar
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -120,47 +98,16 @@ class LauncherActivity : Activity() {
         settings.pinBranch(DepotLocation.installedBranch(this))
 
         txtStatus = findViewById(R.id.txt_status)
-        txtBranchChip = findViewById(R.id.txt_branch_chip)
+        txtDetail = findViewById(R.id.txt_detail)
         btnPrimary = findViewById(R.id.btn_primary)
-        barLaunch = findViewById(R.id.bar_launch)
-        btnUpdate = findViewById(R.id.btn_update)
-        stepAccount = findViewById(R.id.step_account)
-        stepGame = findViewById(R.id.step_game)
-        barStep = stepGame.findViewById(R.id.step_bar)
-        groupSteps = findViewById(R.id.group_steps)
-        groupInfo = findViewById(R.id.group_info)
-        txtAccount = findViewById(R.id.txt_account)
-        txtVersion = findViewById(R.id.txt_version)
-        txtCloudStatus = findViewById(R.id.txt_cloud_status)
-        btnSync = findViewById(R.id.btn_sync)
-        groupCloud = findViewById(R.id.group_cloud)
-        spinCloud = findViewById(R.id.spin_cloud)
-        txtLogTail = findViewById(R.id.txt_log_tail)
-
-        stepAccount.isFocusable = true
-        stepAccount.isClickable = true
-        stepAccount.setOnClickListener { onAccountClicked() }
-        txtAccount.setOnClickListener { onAccountClicked() }
+        barProgress = findViewById(R.id.bar_progress)
 
         btnPrimary.setOnClickListener { onPrimaryClicked() }
-        btnUpdate.setOnClickListener { startDownload() }
-        btnSync.setOnClickListener { creds?.let { c -> runCloudJob { handle(sync.syncNow(c)) } } }
-        btnSync.setOnLongClickListener { onSyncLongClicked(); true }
         findViewById<Button>(R.id.btn_settings).setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
-        val logsButton = findViewById<Button>(R.id.btn_logs)
-        if (LogLevel.LOG_SCREEN) {
-            val openLogs = View.OnClickListener { startActivity(Intent(this, LogActivity::class.java)) }
-            logsButton.setOnClickListener(openLogs)
-            txtLogTail.setOnClickListener(openLogs)
-        } else {
-            logsButton.visibility = View.GONE
-            txtLogTail.visibility = View.GONE
-        }
+        findViewById<Button>(R.id.btn_more).setOnClickListener { showMore(it) }
 
-        LauncherLog.addListener(logListener)
-        txtLogTail.text = LauncherLog.snapshot().lastOrNull().orEmpty()
         showLaunchError(intent)
 
         uiScope.launch { DownloadState.flow.collect { onDownloadState(it) } }
@@ -184,7 +131,6 @@ class LauncherActivity : Activity() {
     }
 
     override fun onDestroy() {
-        LauncherLog.removeListener(logListener)
         uiScope.cancel()
         super.onDestroy()
     }
@@ -204,7 +150,7 @@ class LauncherActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        Backdrop.apply(this, Backdrop.Scrim.LIGHT)
+        Backdrop.apply(this, Backdrop.Scrim.NONE)
         focusOwed = true
         refreshUi()
         // Owed since the last game started; also retries one that failed or
@@ -301,16 +247,11 @@ class LauncherActivity : Activity() {
             Stage.DOWNLOADING -> getString(R.string.action_cancel_download)
             Stage.READY -> getString(R.string.action_launch)
         }
+        // Disabling a button drops its focus: give it back afterwards.
+        if (busy && btnPrimary.isFocused) focusOwed = true
         btnPrimary.isEnabled = !busy
-        btnPrimary.alpha = if (btnPrimary.isEnabled) 1f else 0.4f
 
-        btnUpdate.visibility = if (hasGame && c != null && stage != Stage.DOWNLOADING) View.VISIBLE else View.GONE
-        btnUpdate.isEnabled = !busy
-
-        val dl = DownloadState.flow.value
-        // The download's bar in its step; the launch's under the status line.
-        showBar(barStep, stage == Stage.DOWNLOADING)
-        showBar(barLaunch, launching)
+        showBar(busy || stage == Stage.DOWNLOADING)
 
         txtStatus.text = when {
             // GamePrep's steps are written straight in by launchGame.
@@ -319,27 +260,14 @@ class LauncherActivity : Activity() {
             waitingForGame -> getString(R.string.launcher_status_waiting_game)
             notice != null -> notice
             switchTo != null -> getString(R.string.launcher_status_switch_branch, switchTo)
-            hasGame -> installedVersion().let {
-                if (it.isEmpty()) getString(R.string.launcher_status_ready_unknown)
-                else getString(R.string.launcher_status_ready, it)
-            }
+            hasGame -> installedVersion().ifEmpty { getString(R.string.launcher_installed) }
             c == null -> getString(R.string.launcher_status_need_login)
             DepotLocation.interrupted(this) -> getString(R.string.launcher_status_interrupted)
             else -> getString(R.string.launcher_status_need_download, c.accountName)
         }
 
-        // Setup steps until the game is ready; then the info line.
-        val ready = stage == Stage.READY
-        groupSteps.visibility = if (ready) View.GONE else View.VISIBLE
-        groupInfo.visibility = if (ready) View.VISIBLE else View.GONE
-        txtAccount.text = c?.accountName ?: getString(R.string.step_account_todo)
-        txtVersion.text = GamePrep.version(this)
-        val beta = DepotLocation.installedBranch(this) == SettingsStore.BRANCH_BETA
-        txtBranchChip.visibility = if (beta) View.VISIBLE else View.GONE
-
-        showSteps(stage)
-        showDownloadProgress(dl)
-        showCloud(c, cloudBusy)
+        showDetail(stage)
+        showDownloadProgress(DownloadState.flow.value)
 
         if (stage != shownStage) focusOwed = true
         shownStage = stage
@@ -359,12 +287,31 @@ class LauncherActivity : Activity() {
         if (btnPrimary.requestFocusFromTouch()) focusOwed = false
     }
 
-    /** A bar shown for a new task starts empty. */
-    private fun showBar(bar: LoadingBar, shown: Boolean) {
-        if (shown && bar.visibility != View.VISIBLE) {
-            bar.reset()
+    /** The bar, shown for a new task, starts empty. */
+    private fun showBar(shown: Boolean) {
+        if (shown && barProgress.visibility != View.VISIBLE) {
+            barProgress.reset()
         }
-        bar.visibility = if (shown) View.VISIBLE else View.GONE
+        barProgress.visibility = if (shown) View.VISIBLE else View.INVISIBLE
+    }
+
+    /** The second line: the setup step, then how the cloud saves stand. */
+    private fun showDetail(stage: Stage) {
+        val hasGame = DepotLocation.present(this)
+        val detail = when {
+            launching || stage == Stage.DOWNLOADING -> ""
+            stage == Stage.READY -> saveStatus()
+            hasGame -> ""
+            else -> getString(R.string.launcher_step, if (stage == Stage.SIGN_IN) 1 else 2)
+        }
+        val failed = stage == Stage.READY && creds != null && settings.lastSyncError != null
+        txtDetail.setTextColor(getColor(if (failed) R.color.warning else R.color.text_muted))
+        setDetail(detail)
+    }
+
+    private fun setDetail(text: String) {
+        txtDetail.text = text
+        txtDetail.visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
     }
 
     /**
@@ -372,52 +319,21 @@ class LauncherActivity : Activity() {
      * progress update, so it stays clear of the disk checks refreshUi makes.
      */
     private fun showDownloadProgress(dl: DownloadState.State) {
-        val title = stepGame.findViewById<TextView>(R.id.step_title)
-        val detail = stepGame.findViewById<TextView>(R.id.step_detail)
         when (dl) {
             is DownloadState.State.Running -> {
-                // "Game files 42%", the share in gold; size, speed and time under the bar.
-                val percent = "%.0f%%".format(dl.fraction * 100)
-                val gold = ForegroundColorSpan(getColor(R.color.menu_selected))
-                title.text = SpannableStringBuilder(getString(R.string.step_game_title))
-                    .append("  ")
-                    .append(percent, gold, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                barStep.setProgress(dl.fraction)
-                detail.text = downloadDetail(dl.bytes, dl.bytesPerSec, dl.secondsLeft)
+                barProgress.setProgress(dl.fraction)
                 txtStatus.text = dl.status ?: getString(R.string.launcher_status_downloading)
+                // "42% · 1.2 GB · 12 MB/s · 3 min left"
+                val percent = (dl.fraction * 100).toInt()
+                setDetail(getString(R.string.launcher_download_detail, percent, downloadDetail(dl.bytes, dl.bytesPerSec, dl.secondsLeft)))
             }
             is DownloadState.State.Preparing -> {
-                title.text = getString(R.string.step_game_title)
-                barStep.reset()
+                barProgress.reset()
                 txtStatus.text = getString(R.string.launcher_status_preparing, dl.step)
-                detail.text = getString(R.string.step_game_preparing)
+                setDetail("")
             }
             else -> Unit
         }
-    }
-
-    private fun showSteps(stage: Stage) {
-        val c = creds
-        showStep(
-            stepAccount, 1, getString(R.string.step_account_title),
-            if (c != null) getString(R.string.step_account_done, c.accountName) else getString(R.string.step_account_todo),
-            done = c != null, current = stage == Stage.SIGN_IN,
-        )
-        val hasGame = DepotLocation.present(this)
-        val switchTo = switchTarget()
-        showStep(
-            stepGame, 2, getString(R.string.step_game_title),
-            when {
-                hasGame && switchTo != null -> getString(R.string.step_game_switch, switchTo)
-                hasGame -> installedVersion().let {
-                    if (it.isEmpty()) getString(R.string.step_game_done_unknown) else getString(R.string.step_game_done, it)
-                }
-                DepotLocation.interrupted(this) -> getString(R.string.step_game_interrupted)
-                else -> getString(R.string.step_game_todo)
-            },
-            done = hasGame && switchTo == null && stage != Stage.DOWNLOADING,
-            current = stage == Stage.DOWNLOAD || stage == Stage.DOWNLOADING,
-        )
     }
 
     /** "Beta" or "Stable" when settings name another branch than the installed one. */
@@ -431,51 +347,17 @@ class LauncherActivity : Activity() {
         return "$version ${getString(R.string.branch_beta)}"
     }
 
-    private fun showStep(row: View, number: Int, title: String, detail: String, done: Boolean, current: Boolean) {
-        val badge: TextView = row.findViewById(R.id.step_badge)
-        badge.text = if (done) "✓" else number.toString()
-        // The current badge is gold, so its number goes dark.
-        badge.setTextColor(getColor(if (current && !done) R.color.text_on_control else R.color.text_primary))
-        badge.setBackgroundResource(
-            when {
-                done -> R.drawable.bg_step_done
-                current -> R.drawable.bg_step_current
-                else -> R.drawable.bg_step_todo
-            },
-        )
-        row.findViewById<TextView>(R.id.step_title).apply {
-            text = title
-            setTextColor(getColor(if (done || current) R.color.text_primary else R.color.text_dim))
-        }
-        row.findViewById<TextView>(R.id.step_detail).text = detail
-    }
-
-    private fun showCloud(c: TokenStore.Credentials?, cloudBusy: Boolean) {
-        if (c == null) {
-            groupCloud.visibility = View.GONE
-            return
-        }
-        groupCloud.visibility = View.VISIBLE
-        spinCloud.visibility = if (cloudBusy) View.VISIBLE else View.GONE
-        val enabled = !cloudBusy && !launching && !DownloadState.isActive
-        btnSync.isEnabled = enabled
-
-        val auto = getString(
-            when {
-                settings.autoPull && settings.autoPush -> R.string.cloud_auto_on
-                settings.autoPull -> R.string.cloud_auto_pull_only
-                settings.autoPush -> R.string.cloud_auto_push_only
-                else -> R.string.cloud_auto_off
-            },
-        )
+    /** How the cloud saves stand: "Saves synced 5 minutes ago", or what is wrong. */
+    private fun saveStatus(): String {
+        if (creds == null) return getString(R.string.launcher_signed_out)
         val error = settings.lastSyncError
-        val state = when {
-            cloudBusy -> getString(R.string.cloud_syncing)
-            gameStillRunning || waitingForGame -> getString(R.string.launcher_status_waiting_game)
+        return when {
+            gameStillRunning -> getString(R.string.launcher_status_waiting_game)
             error == SaveSync.OFFLINE -> getString(R.string.cloud_failed, getString(R.string.cloud_offline))
             error == SaveSync.AUTH_EXPIRED -> getString(R.string.cloud_failed, getString(R.string.cloud_auth))
             error != null -> getString(R.string.cloud_failed, error)
             settings.pendingPush -> getString(R.string.cloud_pending)
+            !settings.autoPull && !settings.autoPush -> getString(R.string.cloud_auto_off)
             settings.lastSyncAt > 0 -> getString(
                 R.string.cloud_synced,
                 DateUtils.getRelativeTimeSpanString(
@@ -484,12 +366,41 @@ class LauncherActivity : Activity() {
             )
             else -> getString(R.string.cloud_never)
         }
-        txtCloudStatus.text = getString(R.string.cloud_status, auto, state)
     }
 
-    // One-way copies, kept off the info line: a long press on Sync.
-    private fun onSyncLongClicked() {
-        val c = creds ?: return
+    // ── More ───────────────────────────────────────────────────────────
+
+    /** The rarely used actions, each listed only when it applies. */
+    private fun showMore(anchor: View) {
+        val c = creds
+        val idle = cloudJob?.isActive != true && !launching && !DownloadState.isActive
+        val popup = PopupMenu(this, anchor)
+        fun add(label: String, enabled: Boolean, action: () -> Unit) {
+            popup.menu.add(label).setEnabled(enabled).setOnMenuItemClickListener {
+                action()
+                true
+            }
+        }
+
+        if (c != null) {
+            add(getString(R.string.action_sync_now), idle) { runCloudJob { handle(sync.syncNow(c)) } }
+            add(getString(R.string.action_copy_saves), idle) { showCopySaves(c) }
+        }
+        if (c != null && stage() == Stage.READY) {
+            add(getString(R.string.action_update), idle) { startDownload() }
+        }
+        if (LogLevel.LOG_SCREEN) {
+            add(getString(R.string.action_logs), true) { startActivity(Intent(this, LogActivity::class.java)) }
+        }
+        if (c == null) {
+            add(getString(R.string.action_log_in), idle) { startLogin() }
+        } else {
+            add(getString(R.string.action_sign_out, c.accountName), idle) { confirmSignOut() }
+        }
+        popup.show()
+    }
+
+    private fun showCopySaves(c: TokenStore.Credentials) {
         val actions = arrayOf(getString(R.string.action_pull_saves), getString(R.string.action_push_saves))
         AlertDialog.Builder(this)
             .setItems(actions) { _, which ->
@@ -516,11 +427,7 @@ class LauncherActivity : Activity() {
 
     // ── Login ──────────────────────────────────────────────────────────
 
-    private fun onAccountClicked() {
-        if (creds == null) {
-            startLogin()
-            return
-        }
+    private fun confirmSignOut() {
         AlertDialog.Builder(this)
             .setMessage(R.string.logout_message)
             .setNegativeButton(android.R.string.cancel, null)
@@ -772,7 +679,7 @@ class LauncherActivity : Activity() {
                     AotBuild.ensure(this, publish) { done, total ->
                         runOnUiThread {
                             txtStatus.text = getString(R.string.launcher_status_aot, done, total)
-                            barLaunch.setProgress(done.toFloat() / total)
+                            barProgress.setProgress(done.toFloat() / total)
                         }
                     }
                 } else {
@@ -801,6 +708,8 @@ class LauncherActivity : Activity() {
                 val offline = prepared.offlineTuple
                 if (offline != null) OfflineGuard.beforeLaunch(this@LauncherActivity, offline)
 
+                txtStatus.text = getString(R.string.launcher_starting_game)
+                barProgress.setProgress(1f)
                 LauncherLog.log("Starting the game")
                 // Owed from now on, and on disk so it outlives this process.
                 if (creds != null) settings.pendingPush = true
