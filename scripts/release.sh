@@ -51,11 +51,18 @@ apk="dist/sts2-dualscreen-$version.apk"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 apksigner="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner"
-cert() { "$apksigner" verify --print-certs "$1" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p'; }
+# The text before "certificate" varies with the apksigner version and scheme.
+cert() { "$apksigner" verify --print-certs "$1" | sed -n 's/^.*certificate SHA-256 digest: //p' | sort -u; }
 mkdir "$work/latest" "$work/out"
-if gh release download --pattern '*.apk' --dir "$work/latest" 2>/dev/null; then
+latest_tag="$(gh release list --limit 1 --exclude-drafts --exclude-pre-releases --json tagName --jq '.[].tagName')" \
+  || die "cannot list the releases"
+
+# Only the very first release has nothing to compare with.
+if [[ -n "$latest_tag" ]]; then
+  gh release download "$latest_tag" --pattern '*.apk' --dir "$work/latest" || die "cannot download $latest_tag to compare keys"
   latest=("$work"/latest/*.apk)
-  [[ "$(cert "$apk")" == "$(cert "${latest[0]}")" ]] || die "$apk is signed with another key than the latest release"
+  key="$(cert "$apk")" && [[ -n "$key" ]] || die "cannot read the signing key of $apk"
+  [[ "$key" == "$(cert "${latest[0]}")" ]] || die "$apk is signed with another key than $latest_tag"
 fi
 
 answer=""
