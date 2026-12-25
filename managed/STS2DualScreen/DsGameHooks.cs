@@ -1421,8 +1421,7 @@ internal static class DsGameHooks
         // A fight starts on the draw pile, even before the surface is ready.
         if (started && DsBottomScreen.Instance is { } screen)
             screen.Show(CombatStartTab);
-        // The dock takes the button's own icon (draw and exhaust have no
-        // path the code names) and its count.
+        // Refresh the preloaded icon and count from the live button.
         if (DsBottomScreen.Instance?.Dock is not { } dock || PileButtonTab(__instance) is not { } tab)
             return;
         if (__instance is Node node && node.GetNodeOrNull("Icon") is { } icon)

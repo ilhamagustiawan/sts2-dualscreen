@@ -165,6 +165,7 @@ internal sealed class DsDock
         SetIcon("map", DsStyle.Icon(DsStyle.MapIcon));
         SetIcon("deck", DsStyle.Icon(DsStyle.DeckIcon));
         SetIcon("discard", DsStyle.Icon(DsStyle.DiscardIcon));
+        DsPileIcons.Load(this);
     }
 
     /// <summary>Something on the dock loops forever: capture it at the ambient rate.</summary>
