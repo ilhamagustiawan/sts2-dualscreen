@@ -51,7 +51,7 @@ map** and your **card piles** live on the lower touchscreen.
   pre-warmed per room and reused within it, assets preloaded, and compiled
   shaders kept between sessions.
 - **Native code**. The launcher compiles the game on your handheld before
-  you play. The first launch after a game update can take several minutes.
+  you play. A full build takes about half a minute on the Thor.
   Later launches reuse the compiled files. You can turn compilation off in Settings.
 
 ## Install

@@ -229,32 +229,16 @@ the user's own copy and never leave it.
 
 - **Toolchain in the APK** (`make toolchain`, `tools/aot/make-toolchain.sh`):
   `mono-aot-cross` 9.0.7 for linux-musl-arm64 hosts (NuGet), GNU `as` and
-  `ld` and their libraries (Alpine 3.21, aarch64), musl's loader and LLVM
-  tools from the same NuGet package. About 133 MiB unpacked, all
+  `ld` and their libraries (Alpine 3.21, aarch64), musl's loader. 24 MB, all
   pinned by SHA-256. Packed as `lib*.so` so they land in the native library
   directory, the one place an app targeting API 29 and above may execute
   files from; the app keeps targeting API 35. `AotToolchain` links each
   library back to its soname under `files/aot/lib` and runs each tool as
-  `libaotld.so --library-path files/aot/lib <tool>`.
-- **On-device LLVM compilation** runs on Play with AOT enabled. The launcher
-  compiles dependencies with regular Mono AOT in parallel, then processes
-  `sts2.dll` alone to limit peak memory. Mono 9.0.7 emits assembly and
-  bitcode with `llvm,no-opt`. The launcher calls `opt` and `llc` directly
-  through musl, preserving Mono's O2 pipeline, GC safepoints and ARM64
-  exception frame symbol. GNU as and ld combine both objects and resolve
-  libc and libm calls against Android. The Mac only packages the tools.
-- **Launch progress.** The library count covers only pending non-game
-  assemblies. LLVM starts a separate bar for bitcode, optimization, ARM64
-  generation and linking. The clock measures elapsed time since AOT preparation
-  started. Remaining time and bar fill are estimates based on the last
-  completed duration of each stage on the device, initially using Thor
-  timings. An overdue stage hides the estimate until the next stage.
-  The launcher reports a Mono retry separately if LLVM fails.
-- **Verification**. Check the launcher log for `Game compilation: installed sts2.dll.so`
-  and the debug game log for `AOT image sts2.dll.so mapped`. A failed LLVM
-  stage logs its error and retries regular Mono AOT. The launcher caches
-  that fallback until the next invalidation. To force a retry, turn AOT
-  off and launch once, then turn it back on and launch again.
+  `libaotld.so --library-path files/aot/lib <tool>`. LLVM stays out
+  ([Not taken](#not-taken)).
+- **When it runs.** On Play, the launcher schedules the pending assemblies
+  together, largest first, using up to six workers. The progress bar counts
+  completed files and the status shows elapsed time.
 - **What is rebuilt.** The shared key covers the game, runtime dependencies
   and toolchain. A change to those inputs invalidates every image. The entry
   shim (`STS2Mobile.dll`), `STS2DualScreen.dll` and `STS2AndroidPortCompat.dll`
@@ -279,6 +263,12 @@ the user's own copy and never leave it.
 - **IL2CPP or a C++ conversion.** Unity-only, and the engine expects IL.
 - **.NET NativeAOT.** A CoreCLR feature; the engine hosts Mono.
 - **Full AOT (no JIT).** Breaks Harmony, the compat pack and mods.
+- **LLVM on the device.** Tried on `sts2.dll` alone. Two builds on the Thor
+  took 16 and 37 minutes, one using 4.7 GB of memory, against 22 s for every
+  image without LLVM. Play felt no smoother: 10% of combat frames still took
+  over 25 ms, and 183 of 200 sampled hitches had no shader compile or garbage
+  collection. There was no matched run without LLVM to compare. It also adds
+  47 MB to the APK. `make aot AOT_LLVM=1` still builds such images on a Mac.
 - **Building images on a PC and shipping them.** They are compiled from the
   game, so they cannot be redistributed. `make aot` exists for development
   only.

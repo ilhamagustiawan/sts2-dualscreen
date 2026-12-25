@@ -45,7 +45,7 @@ object AotBuild {
     )
 
     fun interface Progress {
-        fun onProgress(event: AotProgress)
+        fun onProgress(done: Int, total: Int)
     }
 
     /**
@@ -76,15 +76,13 @@ object AotBuild {
         val completed = built.orEmpty()
         val reusable = reusableImages(publish, completed)
         if (GAME in reusable) LauncherLog.log("AOT: reusing cached $GAME.so")
-        val pending = pending(dlls, reusable)
-        val todo = pending.filterNot { it.name == GAME }
-        val gamePending = pending.size != todo.size
-        if (pending.isEmpty()) return true
+        val todo = pending(dlls, reusable)
+        if (todo.isEmpty()) return true
 
         toolchain.prepare()
         val started = System.nanoTime()
         var images = 0
-        if (todo.isNotEmpty()) progress.onProgress(AotProgress.Libraries(0, todo.size))
+        progress.onProgress(0, todo.size)
         val pool = Executors.newFixedThreadPool(jobs())
         val finished = ExecutorCompletionService<Pair<String, Boolean>>(pool)
         try {
@@ -96,7 +94,7 @@ object AotBuild {
                 val (name, image) = finished.take().get()
                 if (image) images++
                 builtFile.appendText("$name\n")
-                progress.onProgress(AotProgress.Libraries(index + 1, todo.size))
+                progress.onProgress(index + 1, todo.size)
             }
         } catch (e: ExecutionException) {
             throw e.cause ?: e
@@ -104,19 +102,7 @@ object AotBuild {
             // An interrupt here interrupts each compile, which kills its process.
             pool.shutdownNow()
         }
-        // Run the memory-intensive LLVM job by itself after the smaller images.
-        if (gamePending) {
-            progress.onProgress(AotProgress.Llvm.BITCODE)
-            val name = GAME
-            if (buildOne(toolchain, publish, work, name, llvmProgress = progress)) {
-                images++
-            } else {
-                progress.onProgress(AotProgress.Fallback)
-                if (buildOne(toolchain, publish, work, name)) images++
-            }
-            builtFile.appendText("$name\n")
-        }
-        LauncherLog.log("AOT: built $images images of ${pending.size} assemblies in ${(System.nanoTime() - started) / 1_000_000_000} s")
+        LauncherLog.log("AOT: built $images images of ${todo.size} assemblies in ${(System.nanoTime() - started) / 1_000_000_000} s")
         return true
     }
 
@@ -203,10 +189,7 @@ object AotBuild {
         dlls.filter { it.name !in built }.sortedByDescending { it.length() }
 
     /** Compile, assemble, link; true when [name]'s image is in place. */
-    private fun buildOne(
-        toolchain: AotToolchain, publish: File, work: File, name: String,
-        llvmProgress: Progress? = null,
-    ): Boolean {
+    private fun buildOne(toolchain: AotToolchain, publish: File, work: File, name: String): Boolean {
         val tmp = File(work, "tmp/$name").apply { deleteRecursively(); mkdirs() }
         val log = File(tmp, "log")
         val image = File(publish, name + IMAGE_SUFFIX)
@@ -215,24 +198,15 @@ object AotBuild {
             val source = File(tmp, "$name.s")
             val obj = File(tmp, "$name.o")
             val inlining = if (name in NO_INLINE) AotToolchain.Inlining.OFF else AotToolchain.Inlining.ON
-            val llvm = if (llvmProgress != null) File(tmp, "$name.llvm.o") else null
-            if (llvmProgress != null) LauncherLog.log("Game compilation: emitting bitcode for $name")
-            toolchain.compile(name, publish, source, tmp, inlining, log, llvm)
-            if (llvm != null && llvmProgress != null) {
-                toolchain.optimize(source, llvm, log, llvmProgress)
-                llvmProgress.onProgress(AotProgress.Llvm.LINK)
-            }
+            toolchain.compile(name, publish, source, tmp, inlining, log)
             toolchain.assemble(source, obj, log)
             // Written aside, then renamed: Mono never sees half an image.
-            toolchain.link(obj, part, name + IMAGE_SUFFIX, log, llvm)
+            toolchain.link(obj, part, name + IMAGE_SUFFIX, log)
             if (!part.renameTo(image)) throw IOException("could not rename $part")
-            if (llvmProgress != null) LauncherLog.log("Game compilation: installed ${image.name} (${image.length()} bytes)")
             return true
         } catch (e: IOException) {
             val output = if (log.isFile) log.readText() else ""
-            if (llvmProgress != null) {
-                LauncherLog.warn("Game compilation: $name failed, retrying with standard compilation: ${e.message} ${output.takeLast(500)}")
-            } else if (output.contains(NOT_IL)) {
+            if (output.contains(NOT_IL)) {
                 LauncherLog.debug("AOT: $name is not IL")
             } else {
                 LauncherLog.warn("AOT: $name stays on the JIT: ${e.message}: ${output.lineSequence().lastOrNull { it.isNotBlank() }.orEmpty()}")

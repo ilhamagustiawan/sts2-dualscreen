@@ -763,25 +763,19 @@ class LauncherActivity : Activity() {
         }
     }
 
-    /** The launcher owns the timer. Compiler events arrive from the IO dispatcher. */
+    /** Count only jobs pending this launch. Keep the timer moving during the largest file. */
     private inner class CompilationDisplay {
-        private val timings = getSharedPreferences("llvm_timings", MODE_PRIVATE)
         private val started = SystemClock.elapsedRealtime()
-        private var stepStarted = started
-        private var current: AotProgress? = null
+        private var done = 0
+        private var total = 0
         private var ticker: Job? = null
         private var closed = false
 
-        fun update(event: AotProgress) {
+        fun update(completed: Int, count: Int) {
             if (closed) return
-            val now = SystemClock.elapsedRealtime()
-            val previous = current
-            if (previous is AotProgress.Llvm && event is AotProgress.Llvm) record(previous, now)
-            if ((event is AotProgress.Llvm && previous !is AotProgress.Llvm) || event == AotProgress.Fallback) {
-                barLaunch.reset()
-            }
-            stepStarted = now
-            current = event
+            done = completed
+            total = count
+            barLaunch.setProgress(done.toFloat() / total)
             render()
             if (ticker == null) {
                 ticker = uiScope.launch {
@@ -794,43 +788,8 @@ class LauncherActivity : Activity() {
         }
 
         private fun render() {
-            val now = SystemClock.elapsedRealtime()
-            val elapsed = DateUtils.formatElapsedTime((now - started) / 1000)
-            txtStatus.text = when (val event = current) {
-                is AotProgress.Libraries -> {
-                    barLaunch.setProgress(event.done.toFloat() / event.total)
-                    getString(R.string.launcher_status_aot, event.done, event.total, elapsed)
-                }
-                is AotProgress.Llvm -> {
-                    val estimate = event.estimate((now - stepStarted) / 1000) { timings.getLong(it.name, 0) }
-                    barLaunch.setProgress(estimate.fraction)
-                    val remaining = estimate.secondsLeft
-                    val eta = when {
-                        remaining == null -> getString(R.string.llvm_longer)
-                        remaining < 60 -> getString(R.string.llvm_under_minute)
-                        else -> getString(R.string.llvm_remaining, (remaining + 59) / 60)
-                    }
-                    val action = when (event) {
-                        AotProgress.Llvm.BITCODE -> R.string.llvm_bitcode
-                        AotProgress.Llvm.OPTIMIZE -> R.string.llvm_optimize
-                        AotProgress.Llvm.ARM64 -> R.string.llvm_arm64
-                        AotProgress.Llvm.LINK -> R.string.llvm_link
-                    }
-                    getString(R.string.launcher_status_llvm, event.ordinal + 1, AotProgress.Llvm.entries.size,
-                        getString(action), elapsed, eta)
-                }
-                AotProgress.Fallback -> getString(R.string.llvm_fallback, elapsed)
-                null -> return
-            }
-        }
-
-        private fun record(step: AotProgress.Llvm, now: Long) {
-            val seconds = ((now - stepStarted + 500) / 1000).coerceAtLeast(1)
-            timings.edit().putLong(step.name, seconds).apply()
-        }
-
-        fun finished() {
-            if (current == AotProgress.Llvm.LINK) record(AotProgress.Llvm.LINK, SystemClock.elapsedRealtime())
+            val elapsed = DateUtils.formatElapsedTime((SystemClock.elapsedRealtime() - started) / 1000)
+            txtStatus.text = getString(R.string.launcher_status_aot, done, total, elapsed)
         }
 
         fun close() {
@@ -845,14 +804,13 @@ class LauncherActivity : Activity() {
         try {
             runInterruptible(Dispatchers.IO) {
                 if (settings.aot) {
-                    AotBuild.ensure(this, publish) { event ->
-                        runOnUiThread { display.update(event) }
+                    AotBuild.ensure(this, publish) { done, total ->
+                        runOnUiThread { display.update(done, total) }
                     }
                 } else {
                     AotBuild.remove(this, publish)
                 }
             }
-            display.finished()
         } catch (e: CancellationException) {
             throw e
         } catch (e: AotBuild.CleanupFailure) {
