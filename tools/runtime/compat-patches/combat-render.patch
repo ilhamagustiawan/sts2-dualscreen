@@ -12,7 +12,7 @@ index df32bd5..4798a77 100644
              if (IsGameplayAssetPreloadEnabled() || IsLearnedWarmListEnabled())
                  await RunGameplayWarmCachePreloadAsync(loadingScreen);
 diff --git a/STS2AndroidPortCompat/Patches/RenderReplicaWarmup.cs b/STS2AndroidPortCompat/Patches/RenderReplicaWarmup.cs
-index 0e38b26..4f7c6df 100644
+index 0e38b26..766595d 100644
 --- a/STS2AndroidPortCompat/Patches/RenderReplicaWarmup.cs
 +++ b/STS2AndroidPortCompat/Patches/RenderReplicaWarmup.cs
 @@ -10,6 +10,13 @@ namespace STS2Mobile.Patches;
@@ -29,7 +29,26 @@ index 0e38b26..4f7c6df 100644
      private static readonly Dictionary<ulong, Resource> PinnedResources = new();
      private static readonly HashSet<DrawKey> Submitted = new();
      private static Texture2D _white;
-@@ -678,7 +685,7 @@ internal sealed class RenderReplicaWarmup : IDisposable
+@@ -83,7 +90,7 @@ internal sealed class RenderReplicaWarmup : IDisposable
+         && !_host.IsQueuedForDeletion() && Valid(_layer) && _layer.IsInsideTree()
+         && (_isActive?.Invoke() ?? true);
+ 
+-    internal async Task WarmAsync(Node source, int maxNodes = int.MaxValue)
++    internal async Task WarmAsync(Node source, int maxNodes = int.MaxValue, bool flush = true)
+     {
+         if (!Active || !Valid(source))
+             return;
+@@ -141,7 +148,8 @@ internal sealed class RenderReplicaWarmup : IDisposable
+             if (++visited % 32 == 0 && visited < maxNodes && Active)
+                 await _tree.ToSignal(_tree, SceneTree.SignalName.ProcessFrame);
+         }
+-        await FlushAsync();
++        if (flush)
++            await FlushAsync();
+     }
+ 
+     // Inspect serialized values only. Even off-tree PackedScene.Instantiate()
+@@ -678,7 +686,7 @@ internal sealed class RenderReplicaWarmup : IDisposable
  
      internal void LogSummary(string scope)
      {
@@ -39,10 +58,10 @@ index 0e38b26..4f7c6df 100644
  
      private static bool Valid(GodotObject value) => value != null && GodotObject.IsInstanceValid(value);
 diff --git a/STS2AndroidPortCompat/Patches/RenderWarmupPatches.cs b/STS2AndroidPortCompat/Patches/RenderWarmupPatches.cs
-index 09c6e5b..de2b77e 100644
+index 09c6e5b..0a48eb1 100644
 --- a/STS2AndroidPortCompat/Patches/RenderWarmupPatches.cs
 +++ b/STS2AndroidPortCompat/Patches/RenderWarmupPatches.cs
-@@ -16,21 +16,39 @@ internal static class RenderWarmupPatches
+@@ -16,21 +16,44 @@ internal static class RenderWarmupPatches
      internal static bool IsEnabled => PreloadPolicy.LegacyEnabled
          && AndroidSettingsBridge.GetBool("preload_render_warmup_enabled", false);
  
@@ -52,7 +71,11 @@ index 09c6e5b..de2b77e 100644
 +    internal static bool StartupEnabled => PreloadPolicy.Enabled
 +        && AndroidSettingsBridge.GetBool("preload_render_warmup_enabled", false);
 +
-+    private static readonly string[] AttackNames = { "card", "attack", "impact", "hit_", "projectile" };
++    private static readonly string[] EffectNames =
++    {
++        "card", "attack", "impact", "hit_", "projectile", "slash", "block",
++        "/orbs/", "/power_", "buff_applied", "fan_of_knives", "star_gain",
++    };
 +
      internal static async Task RunStartupAsync(Node owner)
      {
@@ -67,6 +90,7 @@ index 09c6e5b..de2b77e 100644
 -            var paths = new SortedSet<string>(AndroidStartupLoadingScreen.GetWarmupScenePathsForMode("full"), StringComparer.Ordinal);
 -            CollectResources("res://scenes/vfx", paths, scenesOnly: true);
 +            using var warmup = new RenderReplicaWarmup(owner, isActive: () => StartupEnabled);
++            await WarmCardMaterialsAsync(warmup);
 +            // Focus the loading pass on shared attack effects and card presentation.
 +            // Scan room-specific visuals separately when their actual materials exist.
 +            var paths = new SortedSet<string>(AndroidStartupLoadingScreen.GetWarmupScenePathsForMode("hot"), StringComparer.Ordinal)
@@ -77,7 +101,7 @@ index 09c6e5b..de2b77e 100644
 +            var effects = new HashSet<string>(StringComparer.Ordinal);
 +            CollectResources("res://scenes/vfx", effects, scenesOnly: true);
 +            foreach (string effect in effects)
-+                if (Array.Exists(AttackNames, name => effect.Contains(name, StringComparison.OrdinalIgnoreCase)))
++                if (Array.Exists(EffectNames, name => effect.Contains(name, StringComparison.OrdinalIgnoreCase)))
 +                    paths.Add(effect);
              int loaded = 0, failed = 0, missing = 0;
              foreach (string path in paths)
@@ -87,7 +111,18 @@ index 09c6e5b..de2b77e 100644
                      break;
                  Node source = null;
                  try
-@@ -68,11 +86,7 @@ internal static class RenderWarmupPatches
+@@ -50,7 +73,9 @@ internal static class RenderWarmupPatches
+                     // no original node ever enters the SceneTree or runs Ready.
+                     source = scene.Instantiate();
+                     loaded++;
+-                    await warmup.WarmAsync(source);
++                    // Replicas own their resource references. Fill batches across
++                    // scenes so small effects do not each cost two draw waits.
++                    await warmup.WarmAsync(source, flush: false);
+                 }
+                 catch (Exception exception)
+                 {
+@@ -68,11 +93,8 @@ internal static class RenderWarmupPatches
                      await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
                  }
              }
@@ -96,7 +131,49 @@ index 09c6e5b..de2b77e 100644
 -            if (Alive(owner) && IsEnabled)
 -                await warmup.WarmAsync(owner);
 -            warmup.LogSummary("startup-static-vfx-and-menu");
++            await warmup.FlushAsync();
 +            warmup.LogSummary("startup-cards-and-attacks");
              PatchHelper.Log($"Render replica scenes: discovered={paths.Count} loaded={loaded} missing={missing} failed={failed} elapsed_ms={Time.GetTicksMsec() - started}; runtime-generated visuals/animation states are not certified.");
          }
          finally
+@@ -81,6 +103,40 @@ internal static class RenderWarmupPatches
+         }
+     }
+ 
++    // The game assigns these materials at runtime. Detached card holders
++    // alone can miss the mask and blur draws during card movement.
++    private static async Task WarmCardMaterialsAsync(RenderReplicaWarmup warmup)
++    {
++        var probes = new Node();
++        try
++        {
++            foreach (string name in new[] { "canvas_group_mask", "canvas_group_blur", "canvas_group_mask_blur", "portrait_blur" })
++            {
++                string path = $"res://scenes/cards/card_{name}_material.tres";
++                try
++                {
++                    if (!ResourceLoader.Exists(path))
++                        continue;
++                    var material = ResourceLoader.Load<Material>(path);
++                    if (material == null)
++                        continue;
++                    CanvasItem probe = name == "portrait_blur" ? new TextureRect() : new CanvasGroup();
++                    probes.AddChild(probe);
++                    probe.Material = material;
++                }
++                catch (Exception exception)
++                {
++                    PatchHelper.Log($"Card material warmup failed: path={path} error={exception.Message}");
++                }
++            }
++            await warmup.WarmAsync(probes, flush: false);
++        }
++        finally
++        {
++            probes.Free();
++        }
++    }
++
+     internal static async Task RunCombatAsync(Node room, Func<bool> isActive)
+     {
+         await Gate.WaitAsync();

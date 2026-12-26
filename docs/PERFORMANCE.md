@@ -76,13 +76,16 @@ how to measure.
   the game loads (`preload_combat_code_enabled` in `settings.save`).
 - **Card and attack pipelines.** With **Pre-warm combat effects** enabled,
   the launcher requests shader resource loading and render replicas. The
-  rebuilt pack draws copies of card holders, common attacks and
-  matching card, hit, impact and projectile effects under the startup
-  cover, low-level optimizations or not. With those off, it also scans
-  mounted visuals at combat entry for additional draw
-  combinations. Batches of up to six replicas are drawn over two frames.
-  The original detached scenes never enter the tree. Dynamic states that
-  only exist during actual play can still trigger first-use compilation.
+  rebuilt pack draws card masks, portrait and group blurs, card holders
+  and selected combat effects under the startup cover, low-level
+  optimizations or not. These include slashes, hits, projectiles, block,
+  orbs and buffs. Animated sprites contribute a still frame with their
+  material. Small scenes share batches of up to six replicas drawn over
+  two frames. With low-level optimizations off, the pack also scans
+  mounted visuals at combat entry for additional draw combinations. The
+  original detached scenes never enter the tree. Later animation frames
+  and effects generated during play can still trigger first-use
+  compilation.
   In the game log, compare `Render replica warmup` for
   `startup-cards-and-attacks` and `combat-mounted-visuals` with first-turn
   hitch logs. `pipeline_delta` counts engine-wide compiles during the pass.
