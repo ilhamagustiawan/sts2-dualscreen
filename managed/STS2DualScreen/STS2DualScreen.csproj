@@ -9,4 +9,7 @@
     <AssemblyName>STS2DualScreen</AssemblyName>
     <RootNamespace>STS2DualScreen</RootNamespace>
   </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="STS2DualScreen.Tests" />
+  </ItemGroup>
 </Project>

@@ -53,7 +53,7 @@ GODOT_AAR_STOCK := .cache/runtime/$(RUNTIME_TAG)/godot-4.5.1.stable.aar
 GODOT_INPUT := tools/runtime/godot-input
 ANDROID_JAR := $(ANDROID_HOME)/platforms/android-35/android.jar
 
-.PHONY: setup runtime engine compat toolchain managed apk install dev-apk install-dev debug-apk install-debug dev aot aot-remove test test-runtime clean logcat
+.PHONY: setup runtime engine compat toolchain managed apk install dev-apk install-dev debug-apk install-debug dev aot aot-remove test test-runtime test-managed clean logcat
 
 setup:
 	./tools/setup-mac.sh
@@ -145,8 +145,12 @@ aot:
 aot-remove:
 	./tools/aot/make-aot.sh remove
 
-test: launcher/local.properties test-runtime
+test: launcher/local.properties test-runtime test-managed
 	cd launcher && ./gradlew --no-daemon -q testReleaseUnitTest
+
+# The dual-screen code that runs without the engine and the game.
+test-managed: $(RUNTIME_STAMP)
+	$(DOTNET) run --project managed/STS2DualScreen.Tests
 
 # The staged Godot AAR carries the input repair, and the repair passes
 # upstream's regression on the stock AAR.

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Tests of code that needs neither the engine nor the game (make test). A
+    plain program: exits with 1 on a failure. Same globalization switches as
+    the engine gives CoreCLR.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <PredefinedCulturesOnly>false</PredefinedCulturesOnly>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../STS2DualScreen/STS2DualScreen.csproj" />
+  </ItemGroup>
+</Project>

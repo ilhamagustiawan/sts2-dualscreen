@@ -24,6 +24,7 @@ public static class DsEntry
         Harmony = new Harmony("dev.sts2ds.dualscreen");
         // Only when `make aot` pushed images (docs/NATIVE.md).
         DsAotProbe.Apply(Harmony);
+        DsCultures.Apply(Harmony);
         // Startup optimizations, restyled loading screen, and animation safety net
         // run on single- and dual-screen configs alike.
         DsStartup.Apply(Harmony);

@@ -114,6 +114,10 @@ AOT images           none                              yes
   engine open it when staged.
 - **ARM64 mark.** CoreCLR refuses the game's x64-marked DLLs, though they hold
   only IL. `Arm64Image` changes the mark on the staged copy.
+- **Languages.** Android hides its ICU libraries, so CoreCLR runs without
+  culture data and calls every language `iv`, which breaks the game's plural
+  texts. `DsCultures` gives the game's cultures their language back. Numbers
+  and dates keep the invariant format.
 - **Switching** empties `.godot/mono/publish/arm64` and stages it again.
 - **Fallback.** A compat target must list `coreclr` in `supported_runtimes`.
   Targets `make compat` rebuilds do; the release's, and so CI's APKs, run on
