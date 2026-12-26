@@ -74,22 +74,19 @@ how to measure.
   activity there, so the cap is not started (`DsIdlePacing`).
 - **Combat code warmup.** The compat pack JIT-compiles the combat code while
   the game loads (`preload_combat_code_enabled` in `settings.save`).
-- **Card and attack pipelines.** With **Pre-warm combat effects** enabled,
-  the launcher requests shader resource loading and render replicas. The
-  rebuilt pack draws card masks, portrait and group blurs, card holders
-  and selected combat effects under the startup cover, low-level
-  optimizations or not. These include slashes, hits, projectiles, block,
-  orbs and buffs. Animated sprites contribute a still frame with their
-  material. Small scenes share batches of up to six replicas drawn over
-  two frames. With low-level optimizations off, the pack also scans
-  mounted visuals at combat entry for additional draw combinations. The
-  original detached scenes never enter the tree. Later animation frames
-  and effects generated during play can still trigger first-use
-  compilation.
-  In the game log, compare `Render replica warmup` for
-  `startup-cards-and-attacks` and `combat-mounted-visuals` with first-turn
-  hitch logs. `pipeline_delta` counts engine-wide compiles during the pass.
-  A submitted draw alone cannot establish GPU completion or cache residency.
+- **OpenGL by default, shaders compiled ahead.** As in
+  Sts2MobileLauncher. On the first launch, and after a change of game, pack
+  or driver, the pack compiles the shaders of the game's scenes and
+  materials under the boot cover ("Preparing shaders") and caches them;
+  later launches skip the pass. Rooms prepare what they add, and shaders
+  that were missed are learned for the next launch. It needs the
+  source-built engine. In the game log, look for `GLES precompile`.
+  Vulkan has no such pass: effects compile as they first appear. The
+  pack's experimental render warmup (`preload_render_warmup_enabled`) is
+  forced off, as it is off there.
+- **Lower screen on OpenGL.** There is no asynchronous readback: each capture
+  waits for the GPU inside the game's frame (`readback_avg` in the stats).
+  Not yet measured on the Thor; Vulkan avoids the wait.
 - **Room warmups.** With low-level optimizations off, as each room loads, its VFX are played once out of sight
   (the compat pack's preload options). Its animation and hit-effect warmups
   are forced off: fights still crashed with them on. That they were the
@@ -99,13 +96,13 @@ how to measure.
   in the first rooms. It and the rest of the compat preload run under the
   boot cover ("Loading..."), whose line names each step; the compat pack's
   "Optimizing startup..." screen is not shown.
-- **Pipeline cache saved often.** `override.cfg` next to the game sets
+- **Pipeline cache saved often.** On Vulkan, `override.cfg` next to the game sets
   `rendering_device/pipeline_cache/save_chunk_size_mb=0.25`, since Android
   seldom gives the engine the clean exit that otherwise saves it.
 - **VFX pool.** The compat pack reuses five effects within a combat room
   instead of building each anew: damage numbers, hit sparks, shivs, big
   slashes and fire bursts. It has no setting.
-- **Upload warmup.** Before the first preload session, one thread per core
+- **Upload warmup.** On Vulkan, before the first preload session, one thread per core
   uploads a small texture at the same moment while the main thread waits
   (`upload_warmup`). That grows the renderer's pool of texture upload workers
   to full size. Grown later by the game's threaded preload, it sometimes
@@ -173,7 +170,7 @@ or the game's `settings.save`.
 | Pre-compile combat code | `preload_combat_code_enabled`, `android_optimization_combat_code_enabled` | on |
 | Low-level optimizations | `android_low_level_optimization_enabled` (`settings.save`), `MONO_GC_PARAMS` | on |
 | Pre-warm combat effects | compat pack preload keys, `android_optimization_vfx_enabled` | on |
-| Use OpenGL instead of Vulkan | `--rendering-method` | off |
+| Use OpenGL instead of Vulkan | `--rendering-method` | on |
 
 ### Overrides
 

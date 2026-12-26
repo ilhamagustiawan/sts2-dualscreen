@@ -63,8 +63,8 @@ engine, Mono, FMOD, spine-godot and the compat packs. The Godot Java library
 comes from Maven Central.
 
 It then rebuilds your game version's compat pack from source with the
-patches in `tools/runtime/compat-patches/` (startup effect rendering, VSync
-default). That needs your own `sts2.dll` and `Steamworks.NET.dll` once per
+patches in `tools/runtime/compat-patches/` (the VSync default).
+That needs your own `sts2.dll` and `Steamworks.NET.dll` once per
 game version, pulled from the device after the game downloads:
 
 ```bash
@@ -130,4 +130,4 @@ the APK.
 
 GitHub Actions (`.github/workflows/build.yml`) tests and builds every push
 and pull request; it publishes nothing. CI has no `sts2.dll`, so its APKs
-carry the released compat pack, without those patches.
+carry the released compat pack, without that patch.

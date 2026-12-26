@@ -73,6 +73,9 @@ class GameSettingsFile(val file: File) {
          * Unproven as the cause: the same abort (a destroyed mutex locked by a
          * finalizer) was seen with both off.
          *
+         * The render warmup, which draws copies of effects at startup, is off
+         * as in Sts2MobileLauncher: the OpenGL shader precompile covers it.
+         *
          * The compat pack's shader compatibility mode swaps some effects to
          * cheaper mobile shaders: a GPU saving, not a rendering fix, and the
          * Thor's GPU has room to spare. The swap broke the Scrying event's
@@ -86,6 +89,7 @@ class GameSettingsFile(val file: File) {
         private val FORCED_OFF: Map<String, Any> = linkedMapOf(
             KEY_ANIMATION_WARMUP to "off",
             KEY_HIT_EFFECT_WARMUP to false,
+            KEY_RENDER_WARMUP to false,
             KEY_SHADER_COMPAT to false,
         )
 
@@ -143,7 +147,7 @@ class GameSettingsFile(val file: File) {
             KEY_ANIMATION_WARMUP to "off",
             KEY_HIT_EFFECT_WARMUP to false,
             "preload_vfx_tree_warmup_enabled" to true,
-            KEY_RENDER_WARMUP to true,
+            KEY_RENDER_WARMUP to false,
             KEY_SHADER_MODE to "load_resources",
             "preload_vfx_mode" to "hot",
             "preload_vfx_retain_cache_enabled" to true,

@@ -112,6 +112,17 @@ class GameSettingsFileTest {
     }
 
     @Test
+    fun renderWarmupIsForcedOff() {
+        // An older launcher turned it on.
+        val json = playerSettings().put(GameSettingsFile.KEY_RENDER_WARMUP, true)
+        assertTrue(GameSettingsFile.ensurePerformanceDefaults(json, firstTime = false))
+        assertFalse(json.getBoolean(GameSettingsFile.KEY_RENDER_WARMUP))
+
+        GameSettingsFile.setWarmups(json, true)
+        assertFalse(json.getBoolean(GameSettingsFile.KEY_RENDER_WARMUP))
+    }
+
+    @Test
     fun shaderCompatibilityIsForcedOff() {
         // Turned on by an older launcher's switch, or the compat pack's in-game one.
         val json = playerSettings().put(GameSettingsFile.KEY_SHADER_COMPAT, true)
@@ -191,7 +202,6 @@ class GameSettingsFileTest {
     fun upgradesShaderPreloadOnceWithoutOverridingLaterChanges() {
         val json = playerSettings().put("preload_shader_mode", "off").put("preload_vfx_tree_warmup_enabled", true)
         GameSettingsFile.ensurePerformanceDefaults(json, firstTime = false)
-        assertTrue(json.getBoolean("preload_render_warmup_enabled"))
         assertEquals("load_resources", json.getString("preload_shader_mode"))
         json.put("preload_shader_mode", "off")
         assertFalse(GameSettingsFile.ensurePerformanceDefaults(json, firstTime = false))
@@ -205,7 +215,6 @@ class GameSettingsFileTest {
         assertFalse(json.getBoolean("preload_render_warmup_enabled"))
         assertEquals("off", json.getString("preload_shader_mode"))
         GameSettingsFile.setWarmups(json, true)
-        assertTrue(json.getBoolean("preload_render_warmup_enabled"))
         assertEquals("load_resources", json.getString("preload_shader_mode"))
         GameSettingsFile.setWarmups(json, false)
         assertFalse(GameSettingsFile.ensurePerformanceDefaults(json, firstTime = false))

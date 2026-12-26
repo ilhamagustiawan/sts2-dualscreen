@@ -76,6 +76,12 @@ internal static class DsUploadWarmup
         }
         _done = true;
 
+        // OpenGL has no such pool.
+        if (RenderingServer.GetRenderingDevice() == null)
+        {
+            return;
+        }
+
         try
         {
             Grow();

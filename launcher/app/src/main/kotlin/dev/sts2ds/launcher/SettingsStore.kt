@@ -87,9 +87,12 @@ class SettingsStore(context: Context) {
         get() = prefs.getInt(KEY_PARTICLE_AMOUNT, 25)
         set(value) { prefs.edit().putInt(KEY_PARTICLE_AMOUNT, value).apply() }
 
-    /** "vulkan", or "opengl" for the engine's Compatibility renderer. */
+    /**
+     * "opengl" for the engine's Compatibility renderer, or "vulkan". OpenGL by
+     * default, as in Sts2MobileLauncher: its shader precompile needs it.
+     */
     var renderer: String
-        get() = prefs.getString(KEY_RENDERER, RENDERER_VULKAN) ?: RENDERER_VULKAN
+        get() = prefs.getString(KEY_RENDERER, RENDERER_OPENGL) ?: RENDERER_OPENGL
         set(value) { prefs.edit().putString(KEY_RENDERER, value).apply() }
 
     /**

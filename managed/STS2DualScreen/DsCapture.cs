@@ -409,7 +409,7 @@ internal sealed class DsCapture
         }
     }
 
-    private unsafe void ReadbackInline()
+    private void ReadbackInline()
     {
         var started = Time.GetTicksUsec();
         using var image = Viewport.GetTexture()?.GetImage();
@@ -417,13 +417,11 @@ internal sealed class DsCapture
             return;
         if (image.GetFormat() != Image.Format.Rgba8)
             image.Convert(Image.Format.Rgba8);
-        var data = image.GetData();
+        // Through Call: GetData would copy the frame into a managed array.
+        var data = image.Call(Image.MethodName.GetData);
         _readbackMsTotal += (Time.GetTicksUsec() - started) / 1000.0;
         _captures++;
-        fixed (byte* pixels = data)
-        {
-            Submit(pixels, image.GetWidth(), image.GetHeight());
-        }
+        SubmitFrameData(data, image.GetWidth(), image.GetHeight());
     }
 
     private unsafe void Submit(byte* pixels, int width, int height)

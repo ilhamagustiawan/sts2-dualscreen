@@ -104,7 +104,7 @@
     <string name="settings_particles_low">Low (a quarter)</string>
     <string name="settings_particles_subtitle">Sparks, embers and dust are drawn with fewer particles. Lighter on the GPU in busy fights; the effects stay recognisable.</string>
     <string name="settings_warmups">Pre-warm combat effects</string>
-    <string name="settings_warmups_subtitle">Draws copies of card and attack effects during loading to reduce first-use stutters. Uses extra memory and adds loading time.</string>
+    <string name="settings_warmups_subtitle">Loads combat effects at startup and prepares each room\'s before it opens, to reduce first-use stutters. Uses extra memory and adds loading time.</string>
     <string name="settings_fps_limit">FPS limit</string>
     <string name="settings_fps_limit_none">None</string>
     <string name="settings_fps_limit_subtitle">120 is the default on a fast screen, 60 elsewhere; 60 saves battery and heat. With VSync on, None leaves the pace to vsync and the frame pacer, without the game\'s own limiter waiting on top, which can now and then skip a frame. With VSync off, None is uncapped.</string>
@@ -141,7 +141,7 @@
     <string name="settings_refresh_high">Highest</string>
     <string name="settings_refresh_rate_subtitle">Match it to the FPS limit for even frame pacing: Highest with 120, 60 Hz with 60.</string>
     <string name="settings_opengl">Use OpenGL instead of Vulkan</string>
-    <string name="settings_opengl_subtitle">For comparison on devices where Vulkan misbehaves. The lower screen is cheaper to mirror on Vulkan.</string>
+    <string name="settings_opengl_subtitle">On by default, as in Sts2MobileLauncher: compiles the game\'s shaders on the first launch, which takes longer. Off uses Vulkan, which mirrors the lower screen more cheaply but compiles effects as they first appear.</string>
     <string name="settings_overlay">Performance overlay</string>
     <string name="settings_input_policy">Auto touch/controller switching</string>
     <string name="settings_input_policy_subtitle">The top screen follows whichever you used last: touch or controller. Turn off to compare.</string>

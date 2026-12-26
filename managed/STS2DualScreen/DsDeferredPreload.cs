@@ -24,19 +24,24 @@ namespace STS2DualScreen;
 // Newer packs hand the game an empty 'Common' session and load the sets
 // themselves, code first. That pass then runs as it is, counted for the line:
 //
-//   boot cover: Compiling combat code -> Preparing combat effects
-//            -> Loading assets 312/790 -> ... -> lifted, menu usable
+//   boot cover: Compiling combat code -> Preparing shaders (OpenGL)
+//            -> Preparing combat effects -> Loading assets 312/790 -> ... -> lifted, menu usable
 internal static class DsDeferredPreload
 {
     private const string PatchesType = "STS2Mobile.Patches.LifecycleAndPerformancePatches";
     private const string ScreenType = "STS2Mobile.Patches.AndroidStartupLoadingScreen";
     private const string CodeWarmupType = "STS2Mobile.Patches.FirstRunCodeWarmup";
+    private const string ShaderWarmupType = "STS2Mobile.Patches.GlesProgramWarmup";
+    // GlesProgramWarmup.RunAsync(phase, paths, screen, startup, ...)
+    private const int ShaderScreenArg = 2;
+    private const int ShaderStartupArg = 3;
     private static readonly TimeSpan CommonWaitLimit = TimeSpan.FromSeconds(60);
 
     private const string StepGameplayAssets = "Loading gameplay assets";
     private const string StepMenus = "Preparing menus";
 
     private const string StepCode = "Compiling combat code";
+    private const string StepShaders = "Preparing shaders";
     private const string StepEffects = "Preparing combat effects";
 
     // Whether the preload was scheduled: a flag, an enum (0 = not started) in newer packs.
@@ -46,6 +51,8 @@ internal static class DsDeferredPreload
     private static Func<bool> _originalCommonPreload;
     private static FieldInfo _preloadStarted;
     private static object _noScreen;
+    private static Type _screenType;
+    private static Godot.Node _shaderScreen;
 
     public static void Apply(Harmony harmony)
     {
@@ -66,6 +73,7 @@ internal static class DsDeferredPreload
             if (packLoads)
             {
                 WatchPackPreload(harmony, patches, serialized);
+                WatchShaders(harmony, screen);
             }
             else if (serialized != null && _originalCommonPreload != null)
             {
@@ -116,6 +124,26 @@ internal static class DsDeferredPreload
 
         PatchStep(harmony, AccessTools.TypeByName(CodeWarmupType), "StartAsync", nameof(CodePrefix));
         PatchStep(harmony, patches, "CacheCombatEffectsAsync", nameof(EffectsPrefix));
+    }
+
+    // The pack's OpenGL shader pass, long on a first launch. It counts
+    // on the pack's screen, and works in long slices only when it has one:
+    // hand it one that is never shown, and put its counts on the cover's line.
+    private static void WatchShaders(Harmony harmony, Type screen)
+    {
+        var warmup = AccessTools.TypeByName(ShaderWarmupType);
+        var run = warmup == null ? null : AccessTools.Method(warmup, "RunAsync");
+        var status = AccessTools.Method(screen, "SetStatus", new[] { typeof(string), typeof(string), typeof(float) });
+        if (run == null || status == null)
+        {
+            DsLog.Warn("deferred preload: shader pass not found; its step goes unnamed");
+            return;
+        }
+        _screenType = screen;
+        harmony.Patch(run,
+            prefix: new HarmonyMethod(typeof(DsDeferredPreload), nameof(ShadersPrefix)),
+            postfix: new HarmonyMethod(typeof(DsDeferredPreload), nameof(ShadersPostfix)));
+        harmony.Patch(status, prefix: new HarmonyMethod(typeof(DsDeferredPreload), nameof(StatusPrefix)));
     }
 
     private static Func<T> Getter<T>(Type type, string name)
@@ -169,9 +197,47 @@ internal static class DsDeferredPreload
 
     private static void EffectsPrefix() => DsLoadingDetail.SetStep(StepEffects);
 
+    // The startup pass only; rooms run it too, without a screen.
+    private static void ShadersPrefix(object[] __args)
+    {
+        if (__args[ShaderStartupArg] is not true || __args[ShaderScreenArg] != null)
+        {
+            return;
+        }
+        DsLoadingDetail.SetStep(StepShaders);
+        _shaderScreen = (Godot.Node)Activator.CreateInstance(_screenType);
+        __args[ShaderScreenArg] = _shaderScreen;
+    }
+
+    private static void ShadersPostfix(Task __result)
+    {
+        if (_shaderScreen == null)
+        {
+            return;
+        }
+        __result.ContinueWith(_ => Godot.Callable.From(FreeShaderScreen).CallDeferred());
+    }
+
+    private static void FreeShaderScreen()
+    {
+        _shaderScreen?.Free();
+        _shaderScreen = null;
+    }
+
+    // [details]: "Resources 120/1500 · 300 cache files"
+    private static bool StatusPrefix(object __instance, string details)
+    {
+        if (_shaderScreen == null || !ReferenceEquals(__instance, _shaderScreen))
+        {
+            return true;
+        }
+        DsLoadingDetail.SetStep($"{StepShaders} · {details}");
+        return false;
+    }
+
     private static void CollectPostfix(ref IReadOnlyList<string> __result) => __result = DsStartup.BeginPackPreload(__result);
 
-    // Success or not; the step after it draws the card and attack effects.
+    // Success or not; with low-level optimizations off, effects are warmed next.
     private static void SerializedPostfix(Task __result)
     {
         __result.ContinueWith(_ => Godot.Callable.From(() =>

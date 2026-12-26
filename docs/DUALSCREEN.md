@@ -46,7 +46,8 @@ Discard, Exhaust, Deck. On the map, the legend sits in the top-right corner.
   is handed to libsts2ds per game frame; one that comes back later in the same
   frame is held for the next, except the pages' while a finger is on the
   lower screen or they scroll.
-- **Readback.** Asynchronous: `RenderingDevice.TextureGetDataAsync`. Its
+- **Readback.** On OpenGL, the default, inline: `Image.GetData` waits for the
+  GPU. On Vulkan, asynchronous: `RenderingDevice.TextureGetDataAsync`. Its
   callback runs on the game's thread inside the engine's frame and reads the
   frame in place (no managed copy); the stats line times all of it
   (`cb_ms_max`).
