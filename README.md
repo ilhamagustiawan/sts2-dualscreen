@@ -43,6 +43,8 @@ map** and your **card piles** live on the lower touchscreen.
   Stable. Downloads resume, and updates fetch only the files that changed.
 - **Steam Cloud saves**: synced before and after you play, with a prompt
   when both sides changed.
+- **Local multiplayer**: host, or join by IP address, over the same network.
+  Player ID, player limit and mod list are in Settings.
 
 ### Performance
 
@@ -83,7 +85,8 @@ MIT — see [LICENSE](LICENSE).
   the second-screen touch handling are adapted from it.
 - [Sts2MobileLauncher](https://github.com/ModinMobileSTS/Sts2MobileLauncher)
   (MIT) by ModinMobileSTS: the Android engine runtime, its compatibility pack,
-  the performance patches for Godot and Mono, and launch staging rules.
+  the performance patches for Godot and Mono, launch staging rules, and the
+  settings layout and multiplayer options.
 - [Godot](https://github.com/godotengine/godot) (MIT) and Mono from
   [dotnet/runtime](https://github.com/dotnet/runtime) (MIT), built from source
   with those patches. Their licences are in the APK (`assets/native-licenses`).

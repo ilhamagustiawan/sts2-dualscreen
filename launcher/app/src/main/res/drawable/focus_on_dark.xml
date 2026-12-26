@@ -3,8 +3,7 @@
   The focus ring for controls that sit on a DARK fill: Launch, which is red,
   and View Logs, which is transparent on a near-black page.
 
-  White here for the same reason red is used on the light buttons: it is the
-  one colour that reads against what is behind it. See focus_on_light.
+  White: it is the one colour that reads against what is behind it.
 -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_focused="true">

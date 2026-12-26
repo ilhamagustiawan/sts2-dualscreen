@@ -173,6 +173,7 @@ or the game's `settings.save`.
 | Advanced › Spread lower-screen updates | `stagger_captures` | on |
 | Advanced › Pause hidden tabs | `pause_hidden_pages` | on |
 | Particle effects | `particle_amount` | low (a quarter) |
+| Combat resolution (Render resolution Native, game v0.114.0 or later) | `android_combat_render_scale_enabled`, `_percent` (`settings.save`) | full |
 | CPU boost hint | `perf_hint` | on |
 | Game runtime | `STS2_MANAGED_RUNTIME` | CoreCLR 11 |
 | Compile game code ahead of time (Mono) | launcher only (`aot`) | on |

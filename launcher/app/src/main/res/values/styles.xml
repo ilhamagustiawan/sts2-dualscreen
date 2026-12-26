@@ -122,65 +122,28 @@
     <style name="SettingsSection">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
-        <item name="android:layout_marginTop">12dp</item>
-        <item name="android:layout_marginBottom">8dp</item>
+        <item name="android:layout_marginStart">10dp</item>
+        <item name="android:layout_marginTop">4dp</item>
+        <item name="android:layout_marginBottom">4dp</item>
         <item name="android:textColor">@color/gold</item>
         <item name="android:textSize">13sp</item>
         <item name="android:textStyle">bold</item>
         <item name="android:textAllCaps">true</item>
     </style>
 
-    <style name="SettingsSwitch">
-        <item name="android:layout_width">match_parent</item>
-        <item name="android:layout_height">wrap_content</item>
-        <item name="android:layout_marginTop">4dp</item>
-        <item name="android:layout_marginBottom">2dp</item>
-        <item name="android:textColor">@color/text_primary</item>
-        <item name="android:textSize">15sp</item>
-    </style>
-
-    <style name="SettingsNote">
-        <item name="android:layout_width">match_parent</item>
-        <item name="android:layout_height">wrap_content</item>
-        <item name="android:layout_marginStart">4dp</item>
-        <item name="android:layout_marginBottom">16dp</item>
-        <item name="android:textColor">@color/text_dim</item>
-        <item name="android:textSize">12sp</item>
-    </style>
-
-    <!-- A label on the left, a dropdown of choices on the right. -->
-    <style name="SettingsChoiceRow">
-        <item name="android:layout_width">match_parent</item>
-        <item name="android:layout_height">wrap_content</item>
-        <item name="android:layout_marginTop">4dp</item>
-        <item name="android:layout_marginBottom">2dp</item>
-        <item name="android:gravity">center_vertical</item>
-        <item name="android:orientation">horizontal</item>
-    </style>
-
-    <style name="SettingsChoiceLabel">
+    <!-- A tab over the settings page. -->
+    <style name="SettingsTab">
         <item name="android:layout_width">0dp</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:layout_weight">1</item>
-        <item name="android:textColor">@color/text_primary</item>
-        <item name="android:textSize">15sp</item>
-    </style>
-
-    <style name="SettingsChoice">
-        <item name="android:layout_width">wrap_content</item>
-        <item name="android:layout_height">wrap_content</item>
-        <item name="android:minWidth">160dp</item>
-        <item name="android:spinnerMode">dropdown</item>
-        <item name="android:popupBackground">@color/surface_panel</item>
-        <item name="android:backgroundTint">@color/gold</item>
-        <item name="android:foreground">@drawable/focus_on_dark</item>
-    </style>
-
-    <style name="SettingsButton">
-        <item name="android:layout_width">match_parent</item>
-        <item name="android:layout_height">wrap_content</item>
-        <item name="android:backgroundTint">@color/surface_control</item>
-        <item name="android:foreground">@drawable/focus_on_light</item>
-        <item name="android:textColor">@color/text_on_control</item>
+        <item name="android:minHeight">44dp</item>
+        <item name="android:button">@null</item>
+        <item name="android:gravity">center</item>
+        <item name="android:background">@drawable/bg_settings_tab</item>
+        <item name="android:defaultFocusHighlightEnabled">false</item>
+        <item name="android:fontFamily">serif</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:textColor">@color/settings_tab_text</item>
     </style>
 </resources>

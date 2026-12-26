@@ -282,7 +282,7 @@ object GamePrep {
                 val (w, h) = GameSettingsFile.renderSize(json)
                 LauncherLog.log(
                     "Performance: renderer ${settings.renderer}, refresh $refresh, " +
-                        "render ${if (w > 0) "${w}x$h" else "native"}, msaa ${json.opt(GameSettingsFile.KEY_MSAA)}, " +
+                        "render ${if (w > 0) "${w}x$h" else "native"}, combat ${GameSettingsFile.combatScale(json)}%, msaa ${json.opt(GameSettingsFile.KEY_MSAA)}, " +
                         "vsync ${json.opt(GameSettingsFile.KEY_VSYNC)}, fps_limit ${json.opt(GameSettingsFile.KEY_FPS_LIMIT)}, " +
                         "skip_intro ${json.opt(GameSettingsFile.KEY_SKIP_INTRO)}, warmups ${GameSettingsFile.warmupsEnabled(json)}, " +
                         "shader ${json.opt(GameSettingsFile.KEY_SHADER_MODE)}, replicas ${json.opt(GameSettingsFile.KEY_RENDER_WARMUP)}, " +

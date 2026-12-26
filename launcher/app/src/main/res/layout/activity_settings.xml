@@ -1,171 +1,92 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Settings, in SilksongAndroid's layout: a control per row, a note under it.
-  The few settings most people touch come first; the rest sit under Advanced,
-  closed until asked for.
+  Settings, in Sts2MobileLauncher's layout: tabs, each with cards of rows.
+
+    ┌──────────────────────────────────────────────┐
+    │ Graphics  Controls  Multiplayer  System  Back│
+    │ note                                         │
+    │ ┌ card ──────────────┐ ┌ card ─────────────┐ │
+    │ │ title        value │ │ title        (o ) │ │
+    │ │ hint               │ │ hint              │ │
+    └──────────────────────────────────────────────┘
+
+  SettingsActivity fills the two columns for the chosen tab.
 -->
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/surface"
-    android:fillViewport="true">
+    android:orientation="vertical"
+    android:paddingStart="20dp"
+    android:paddingTop="12dp"
+    android:paddingEnd="20dp">
 
     <LinearLayout
-        android:id="@+id/settings_rows"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="24dp">
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
 
-        <TextView
-            android:layout_width="wrap_content"
+        <RadioGroup
+            android:id="@+id/tabs"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="20dp"
-            android:text="@string/settings_title"
-            android:textColor="@color/text_primary"
-            android:textSize="22sp"
-            android:textStyle="bold" />
-
-        <TextView style="@style/SettingsSection" android:text="@string/settings_section_game" />
-        <LinearLayout style="@style/SettingsChoiceRow">
-            <TextView style="@style/SettingsChoiceLabel" android:text="@string/settings_game_branch" />
-            <Spinner android:id="@+id/sp_game_branch" style="@style/SettingsChoice" />
-        </LinearLayout>
-        <TextView android:id="@+id/txt_branch_note" style="@style/SettingsNote" android:text="@string/settings_game_branch_subtitle" />
-        <Switch android:id="@+id/sw_input_policy" style="@style/SettingsSwitch" android:text="@string/settings_input_policy" />
-        <TextView style="@style/SettingsNote" android:text="@string/settings_input_policy_subtitle" />
-        <Button
-            android:id="@+id/btn_home_shortcut"
-            style="@style/SettingsButton"
-            android:text="@string/settings_shortcut" />
-        <TextView style="@style/SettingsNote" android:text="@string/settings_shortcut_subtitle" />
-
-        <TextView style="@style/SettingsSection" android:text="@string/settings_section_dual_screen" />
-        <Switch android:id="@+id/sw_dual_screen" style="@style/SettingsSwitch" android:text="@string/settings_dual_screen" />
-        <TextView style="@style/SettingsNote" android:text="@string/settings_dual_screen_subtitle" />
-        <LinearLayout style="@style/SettingsChoiceRow">
-            <TextView style="@style/SettingsChoiceLabel" android:text="@string/settings_default_tab" />
-            <Spinner android:id="@+id/sp_default_tab" style="@style/SettingsChoice" />
-        </LinearLayout>
-        <TextView style="@style/SettingsNote" android:text="@string/settings_default_tab_subtitle" />
-
-        <TextView style="@style/SettingsSection" android:text="@string/settings_section_cloud" />
-        <Switch android:id="@+id/sw_cloud_sync" style="@style/SettingsSwitch" android:text="@string/settings_cloud_sync" />
-        <TextView style="@style/SettingsNote" android:text="@string/settings_cloud_sync_subtitle" />
-
-        <Button
-            android:id="@+id/btn_advanced"
-            style="@style/SettingsButton"
-            android:layout_marginTop="8dp"
-            android:layout_marginBottom="16dp" />
-
-        <LinearLayout
-            android:id="@+id/advanced_rows"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:visibility="gone">
-
-            <TextView style="@style/SettingsSection" android:text="@string/settings_section_graphics" />
-            <TextView android:id="@+id/txt_perf_note" style="@style/SettingsNote" android:text="@string/settings_perf_note" />
-            <LinearLayout style="@style/SettingsChoiceRow">
-                <TextView style="@style/SettingsChoiceLabel" android:text="@string/settings_render_size" />
-                <Spinner android:id="@+id/sp_render_size" style="@style/SettingsChoice" />
-            </LinearLayout>
-            <TextView style="@style/SettingsNote" android:text="@string/settings_render_size_subtitle" />
-            <LinearLayout style="@style/SettingsChoiceRow">
-                <TextView style="@style/SettingsChoiceLabel" android:text="@string/settings_refresh_rate" />
-                <Spinner android:id="@+id/sp_refresh_rate" style="@style/SettingsChoice" />
-            </LinearLayout>
-            <TextView style="@style/SettingsNote" android:text="@string/settings_refresh_rate_subtitle" />
-            <LinearLayout style="@style/SettingsChoiceRow">
-                <TextView style="@style/SettingsChoiceLabel" android:text="@string/settings_vsync" />
-                <Spinner android:id="@+id/sp_vsync" style="@style/SettingsChoice" />
-            </LinearLayout>
-            <TextView style="@style/SettingsNote" android:text="@string/settings_vsync_subtitle" />
-            <LinearLayout style="@style/SettingsChoiceRow">
-                <TextView style="@style/SettingsChoiceLabel" android:text="@string/settings_fps_limit" />
-                <Spinner android:id="@+id/sp_fps_limit" style="@style/SettingsChoice" />
-            </LinearLayout>
-            <TextView style="@style/SettingsNote" android:text="@string/settings_fps_limit_subtitle" />
-            <LinearLayout style="@style/SettingsChoiceRow">
-                <TextView style="@style/SettingsChoiceLabel" android:text="@string/settings_frame_pacing" />
-                <Spinner android:id="@+id/sp_frame_pacing" style="@style/SettingsChoice" />
-            </LinearLayout>
-            <TextView style="@style/SettingsNote" android:text="@string/settings_frame_pacing_subtitle" />
-            <LinearLayout style="@style/SettingsChoiceRow">
-                <TextView style="@style/SettingsChoiceLabel" android:text="@string/settings_msaa" />
-                <Spinner android:id="@+id/sp_msaa" style="@style/SettingsChoice" />
-            </LinearLayout>
-            <TextView style="@style/SettingsNote" android:text="@string/settings_msaa_subtitle" />
-            <LinearLayout style="@style/SettingsChoiceRow">
-                <TextView style="@style/SettingsChoiceLabel" android:text="@string/settings_particles" />
-                <Spinner android:id="@+id/sp_particles" style="@style/SettingsChoice" />
-            </LinearLayout>
-            <TextView style="@style/SettingsNote" android:text="@string/settings_particles_subtitle" />
-            <Switch android:id="@+id/sw_warmups" style="@style/SettingsSwitch" android:text="@string/settings_warmups" />
-            <TextView style="@style/SettingsNote" android:text="@string/settings_warmups_subtitle" />
-            <Switch android:id="@+id/sw_combat_code" style="@style/SettingsSwitch" android:text="@string/settings_combat_code" />
-            <TextView style="@style/SettingsNote" android:text="@string/settings_combat_code_subtitle" />
-            <Switch android:id="@+id/sw_low_level" style="@style/SettingsSwitch" android:text="@string/settings_low_level" />
-            <TextView style="@style/SettingsNote" android:text="@string/settings_low_level_subtitle" />
-            <Switch android:id="@+id/sw_preload" style="@style/SettingsSwitch" android:text="@string/settings_preload" />
-            <TextView style="@style/SettingsNote" android:text="@string/settings_preload_subtitle" />
-            <LinearLayout style="@style/SettingsChoiceRow">
-                <TextView style="@style/SettingsChoiceLabel" android:text="@string/settings_runtime" />
-                <Spinner android:id="@+id/sp_runtime" style="@style/SettingsChoice" />
-            </LinearLayout>
-            <TextView style="@style/SettingsNote" android:text="@string/settings_runtime_subtitle" />
-            <Switch android:id="@+id/sw_aot" style="@style/SettingsSwitch" android:text="@string/settings_aot" />
-            <TextView style="@style/SettingsNote" android:text="@string/settings_aot_subtitle" />
-            <Switch android:id="@+id/sw_perf_hint" style="@style/SettingsSwitch" android:text="@string/settings_perf_hint" />
-            <TextView style="@style/SettingsNote" android:text="@string/settings_perf_hint_subtitle" />
-            <Switch android:id="@+id/sw_save_pipelines" style="@style/SettingsSwitch" android:text="@string/settings_save_pipelines" />
-            <TextView style="@style/SettingsNote" android:text="@string/settings_save_pipelines_subtitle" />
-            <Switch android:id="@+id/sw_opengl" style="@style/SettingsSwitch" android:text="@string/settings_opengl" />
-            <TextView style="@style/SettingsNote" android:text="@string/settings_opengl_subtitle" />
-            <Switch android:id="@+id/sw_overlay" style="@style/SettingsSwitch" android:text="@string/settings_overlay" />
-            <TextView style="@style/SettingsNote" android:text="@string/settings_overlay_subtitle" />
-
-            <TextView style="@style/SettingsSection" android:text="@string/settings_section_lower_more" />
-            <Switch android:id="@+id/sw_dual_screen_60" style="@style/SettingsSwitch" android:text="@string/settings_dual_screen_60" />
-            <TextView style="@style/SettingsNote" android:text="@string/settings_dual_screen_60_subtitle" />
-            <Switch android:id="@+id/sw_present_thread" style="@style/SettingsSwitch" android:text="@string/settings_present_thread" />
-            <TextView style="@style/SettingsNote" android:text="@string/settings_present_thread_subtitle" />
-            <Switch android:id="@+id/sw_stagger_captures" style="@style/SettingsSwitch" android:text="@string/settings_stagger_captures" />
-            <TextView style="@style/SettingsNote" android:text="@string/settings_stagger_captures_subtitle" />
-            <Switch android:id="@+id/sw_pause_hidden_pages" style="@style/SettingsSwitch" android:text="@string/settings_pause_hidden_pages" />
-            <TextView style="@style/SettingsNote" android:text="@string/settings_pause_hidden_pages_subtitle" />
-
-            <TextView style="@style/SettingsSection" android:text="@string/settings_section_troubleshooting" />
-            <Button
-                android:id="@+id/btn_reset"
-                style="@style/SettingsButton"
-                android:text="@string/settings_reset" />
-            <TextView style="@style/SettingsNote" android:text="@string/settings_reset_subtitle" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
+            android:layout_weight="1"
+            android:baselineAligned="false"
             android:orientation="horizontal">
 
-            <Button
-                android:id="@+id/btn_settings_logs"
-                style="@style/SettingsButton"
-                android:layout_width="0dp"
-                android:layout_weight="1"
-                android:layout_marginEnd="4dp"
-                android:text="@string/action_logs" />
+            <RadioButton android:id="@+id/tab_graphics" style="@style/SettingsTab" android:text="@string/settings_tab_graphics" />
+            <RadioButton android:id="@+id/tab_controls" style="@style/SettingsTab" android:text="@string/settings_tab_controls" />
+            <RadioButton android:id="@+id/tab_multiplayer" style="@style/SettingsTab" android:text="@string/settings_tab_multiplayer" />
+            <RadioButton android:id="@+id/tab_system" style="@style/SettingsTab" android:text="@string/settings_tab_system" />
+        </RadioGroup>
 
-            <Button
-                android:id="@+id/btn_settings_back"
-                style="@style/SettingsButton"
-                android:layout_width="0dp"
-                android:layout_weight="1"
-                android:layout_marginStart="4dp"
-                android:text="@string/settings_back" />
-        </LinearLayout>
+        <Button
+            android:id="@+id/btn_settings_back"
+            style="@style/LauncherAction"
+            android:layout_marginStart="12dp"
+            android:text="@string/settings_back" />
     </LinearLayout>
-</ScrollView>
+
+    <TextView
+        android:id="@+id/txt_settings_note"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="4dp"
+        android:layout_marginTop="6dp"
+        android:layout_marginBottom="8dp"
+        android:text="@string/settings_note"
+        android:textColor="@color/text_muted"
+        android:textSize="12sp" />
+
+    <ScrollView
+        android:id="@+id/settings_scroll"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:baselineAligned="false"
+            android:orientation="horizontal"
+            android:paddingBottom="20dp">
+
+            <LinearLayout
+                android:id="@+id/column_left"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                android:orientation="vertical" />
+
+            <LinearLayout
+                android:id="@+id/column_right"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:orientation="vertical" />
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

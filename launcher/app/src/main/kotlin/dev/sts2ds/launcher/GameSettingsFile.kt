@@ -55,6 +55,17 @@ class GameSettingsFile(val file: File) {
         const val KEY_VSYNC = "vsync"
         const val DEFAULT_VSYNC = "off"
         const val KEY_RENDER_SIZE = "fullscreen_render_size"
+
+        /**
+         * The compat pack's lower render resolution during fights, as a percent
+         * of the screen's. It does nothing unless [KEY_RENDER_SIZE] is native.
+         */
+        private const val KEY_COMBAT_SCALE_ON = "android_combat_render_scale_enabled"
+        private const val KEY_COMBAT_SCALE = "android_combat_render_scale_percent"
+        const val COMBAT_SCALE_FULL = 100
+        const val COMBAT_SCALE_RECOMMENDED = 80
+        private const val COMBAT_SCALE_MIN = 50
+
         const val KEY_SHADER_COMPAT = "shader_compatibility_mode"
         const val KEY_PRELOAD = "preload_enabled"
         const val KEY_OVERLAY = "android_performance_overlay_enabled"
@@ -186,6 +197,7 @@ class GameSettingsFile(val file: File) {
         val BALANCED_RENDER_SIZE = 0 to 0
 
         val RENDER_SIZES = listOf(0 to 0, 1600 to 900, 1280 to 720)
+        val COMBAT_SCALES = listOf(COMBAT_SCALE_FULL, 95, 90, 85, COMBAT_SCALE_RECOMMENDED, 75, 70, 60, COMBAT_SCALE_MIN)
         val MSAA_LEVELS = listOf(0, 2, 4, 8)
         val VSYNC_MODES = listOf("off", "on", "adaptive")
 
@@ -293,6 +305,23 @@ class GameSettingsFile(val file: File) {
         /** Vector2I as the game serialises it; 0x0 is native. */
         fun putRenderSize(json: JSONObject, width: Int, height: Int) {
             json.put(KEY_RENDER_SIZE, JSONObject().put("X", width).put("Y", height))
+        }
+
+        /** Percent of the screen's resolution fights render at; [COMBAT_SCALE_FULL] when off. */
+        fun combatScale(json: JSONObject): Int {
+            if (!json.optBoolean(KEY_COMBAT_SCALE_ON, false)) {
+                return COMBAT_SCALE_FULL
+            }
+            return json.optInt(KEY_COMBAT_SCALE, COMBAT_SCALE_RECOMMENDED).coerceIn(COMBAT_SCALE_MIN, COMBAT_SCALE_FULL)
+        }
+
+        /** Full only turns it off, which keeps the last percent for the pack's in-game page. */
+        fun putCombatScale(json: JSONObject, percent: Int) {
+            val lower = percent < COMBAT_SCALE_FULL
+            json.put(KEY_COMBAT_SCALE_ON, lower)
+            if (lower) {
+                json.put(KEY_COMBAT_SCALE, percent)
+            }
         }
 
         private fun putIfMissing(json: JSONObject, key: String, value: Any): Boolean {

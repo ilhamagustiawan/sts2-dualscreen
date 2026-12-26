@@ -89,6 +89,36 @@ class GameSettingsFileTest {
     }
 
     @Test
+    fun combatScaleIsFullUntilChosen() {
+        val json = playerSettings()
+        GameSettingsFile.ensurePerformanceDefaults(json, firstTime = true)
+        assertEquals(100, GameSettingsFile.combatScale(json))
+
+        GameSettingsFile.putCombatScale(json, 75)
+        assertTrue(json.getBoolean("android_combat_render_scale_enabled"))
+        assertEquals(75, json.getInt("android_combat_render_scale_percent"))
+        assertFalse(GameSettingsFile.ensurePerformanceDefaults(json, firstTime = false))
+        assertEquals(75, GameSettingsFile.combatScale(json))
+    }
+
+    @Test
+    fun fullCombatScaleTurnsItOffAndKeepsThePercent() {
+        val json = playerSettings()
+        GameSettingsFile.putCombatScale(json, 60)
+        GameSettingsFile.putCombatScale(json, 100)
+        assertFalse(json.getBoolean("android_combat_render_scale_enabled"))
+        assertEquals(60, json.getInt("android_combat_render_scale_percent"))
+        assertEquals(100, GameSettingsFile.combatScale(json))
+    }
+
+    @Test
+    fun combatScaleStaysInThePacksRange() {
+        val json = playerSettings().put("android_combat_render_scale_enabled", true)
+        assertEquals(80, GameSettingsFile.combatScale(json))
+        assertEquals(50, GameSettingsFile.combatScale(json.put("android_combat_render_scale_percent", 10)))
+    }
+
+    @Test
     fun secondRunChangesNothing() {
         val json = playerSettings()
         GameSettingsFile.ensurePerformanceDefaults(json, firstTime = true)
