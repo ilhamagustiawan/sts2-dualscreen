@@ -1,8 +1,8 @@
 diff --git a/STS2AndroidPortCompat/Patches/AndroidStartupLoadingScreen.cs b/STS2AndroidPortCompat/Patches/AndroidStartupLoadingScreen.cs
-index ab73051..20523fa 100644
+index d470a79..ed9f323 100644
 --- a/STS2AndroidPortCompat/Patches/AndroidStartupLoadingScreen.cs
 +++ b/STS2AndroidPortCompat/Patches/AndroidStartupLoadingScreen.cs
-@@ -347,7 +347,10 @@ public partial class AndroidStartupLoadingScreen : Control
+@@ -342,7 +342,10 @@ public partial class AndroidStartupLoadingScreen : Control
                          }
                          finally
                          {
@@ -14,7 +14,7 @@ index ab73051..20523fa 100644
                              node = null;
                          }
                      }
-@@ -357,14 +360,14 @@ public partial class AndroidStartupLoadingScreen : Control
+@@ -352,14 +355,14 @@ public partial class AndroidStartupLoadingScreen : Control
                          resourceOnly++;
                          if (treeIneligible <= 20 && IsPreloadDebugEnabled())
                              PatchHelper.Log($"VFX tree warmup resource-only path={path} reason=requires_original_create_or_not_allowlisted scope={normalizedTreeWarmupScope}");
@@ -32,7 +32,7 @@ index ab73051..20523fa 100644
                  }
              }
 diff --git a/STS2AndroidPortCompat/Patches/CombatVfxPoolPatches.cs b/STS2AndroidPortCompat/Patches/CombatVfxPoolPatches.cs
-index a3f2f33..5be5949 100644
+index e628345..0092e4a 100644
 --- a/STS2AndroidPortCompat/Patches/CombatVfxPoolPatches.cs
 +++ b/STS2AndroidPortCompat/Patches/CombatVfxPoolPatches.cs
 @@ -11,6 +11,8 @@ using MegaCrit.Sts2.Core.Helpers;
@@ -44,7 +44,7 @@ index a3f2f33..5be5949 100644
  
  namespace STS2Mobile.Patches;
  
-@@ -26,6 +28,60 @@ internal static class CombatVfxPoolPatches
+@@ -25,6 +27,60 @@ internal static class CombatVfxPoolPatches
      private static Harmony _harmony;
      private static bool _installed;
  
@@ -105,7 +105,7 @@ index a3f2f33..5be5949 100644
      internal static void Apply(Harmony harmony)
      {
          _harmony = harmony;
-@@ -50,7 +106,27 @@ internal static class CombatVfxPoolPatches
+@@ -48,7 +104,27 @@ internal static class CombatVfxPoolPatches
                  prefix: new HarmonyMethod(typeof(CombatVfxPoolPatches), nameof(QueueFreePrefix)));
              _harmony.Patch(AccessTools.Method(typeof(NShivThrowVfx), "ApplyTint"),
                  prefix: new HarmonyMethod(typeof(CombatVfxPoolPatches), nameof(TintPrefix)));
@@ -134,7 +134,7 @@ index a3f2f33..5be5949 100644
          }
          catch (Exception exception)
          {
-@@ -62,7 +138,12 @@ internal static class CombatVfxPoolPatches
+@@ -60,7 +136,12 @@ internal static class CombatVfxPoolPatches
  
      private static void Install(Type type, string playback, int capacity)
      {
@@ -148,7 +148,7 @@ index a3f2f33..5be5949 100644
          foreach (var method in contract.Factories)
              _harmony.Patch(method, transpiler: new HarmonyMethod(typeof(CombatVfxPoolPatches), nameof(FactoryTranspiler)));
          _harmony.Patch(contract.Play, prefix: new HarmonyMethod(typeof(CombatVfxPoolPatches), nameof(PlaybackPrefix)),
-@@ -70,6 +151,153 @@ internal static class CombatVfxPoolPatches
+@@ -68,6 +149,153 @@ internal static class CombatVfxPoolPatches
          Contracts.Add(type, contract);
      }
  
@@ -302,7 +302,7 @@ index a3f2f33..5be5949 100644
      private static bool IsInstantiation(CodeInstruction instruction, Type type) =>
          instruction.operand is MethodInfo method && method.DeclaringType == typeof(PackedScene)
          && method.Name == "Instantiate" && method.IsGenericMethod && method.GetGenericArguments()[0] == type;
-@@ -97,6 +325,20 @@ internal static class CombatVfxPoolPatches
+@@ -95,6 +323,20 @@ internal static class CombatVfxPoolPatches
          var bucket = pool.GetBucket(contract);
          if (pool.Closed || !bucket.Allowed) return scene.Instantiate<T>(editState);
          ulong sceneId = scene.GetInstanceId();
@@ -323,7 +323,7 @@ index a3f2f33..5be5949 100644
          while (bucket.Free.TryPop(out var entry))
          {
              entry.InPool = false;
-@@ -108,31 +350,50 @@ internal static class CombatVfxPoolPatches
+@@ -106,32 +348,49 @@ internal static class CombatVfxPoolPatches
              }
              entry.Active = true;
              entry.Generation++;
@@ -361,27 +361,25 @@ index a3f2f33..5be5949 100644
                  var type = node.GetType();
 -                if (type != typeof(Node2D) && type != typeof(GpuParticles2D)
 -                    && type != typeof(MegaCrit.Sts2.addons.mega_text.MegaLabel)) return false;
--                using var script = node.GetScript();
--                if (type != typeof(MegaCrit.Sts2.addons.mega_text.MegaLabel)
--                    && script.VariantType != Variant.Type.Nil) return false;
+-                if (type != typeof(MegaCrit.Sts2.addons.mega_text.MegaLabel))
 +                if (!SupportedChildTypes.Contains(type))
 +                {
 +                    badType = type;
 +                    return false;
 +                }
 +                if (!ScriptedChildTypes.Contains(type))
-+                {
-+                    using var script = node.GetScript();
+                 {
+                     using var script = node.GetScript();
+-                    if (script.VariantType != Variant.Type.Nil) return false;
 +                    if (script.VariantType != Variant.Type.Nil)
 +                    {
 +                        badType = type;
 +                        return false;
 +                    }
-+                }
+                 }
              }
              result.Add(new Snapshot((CanvasItem)node));
-             for (int i = 0; i < node.GetChildCount(); i++) if (!Visit(node.GetChild(i))) return false;
-@@ -140,6 +401,7 @@ internal static class CombatVfxPoolPatches
+@@ -140,6 +399,7 @@ internal static class CombatVfxPoolPatches
          }
          bool supported = Visit(root);
          snapshots = supported ? result.ToArray() : null;
@@ -389,7 +387,7 @@ index a3f2f33..5be5949 100644
          return supported;
      }
  
-@@ -161,6 +423,14 @@ internal static class CombatVfxPoolPatches
+@@ -161,6 +421,14 @@ internal static class CombatVfxPoolPatches
      private static bool QueueFreePrefix(Node __0)
      {
          if (__0 == null || !Entries.TryGetValue(__0, out var entry)) return true;
@@ -404,7 +402,7 @@ index a3f2f33..5be5949 100644
          var playback = CurrentPlayback.Value;
          if (playback != null && ReferenceEquals(playback.Entry, entry))
          {
-@@ -183,6 +453,38 @@ internal static class CombatVfxPoolPatches
+@@ -183,6 +451,38 @@ internal static class CombatVfxPoolPatches
          return false;
      }
  
@@ -443,7 +441,7 @@ index a3f2f33..5be5949 100644
      private static bool TintPrefix(NShivThrowVfx __instance, Color __0)
      {
          if (!Entries.TryGetValue(__instance, out var entry) || !entry.Active) return true;
-@@ -215,21 +517,33 @@ internal static class CombatVfxPoolPatches
+@@ -216,21 +516,33 @@ internal static class CombatVfxPoolPatches
          internal readonly MethodInfo[] GuardedMethods;
          internal readonly AccessTools.FieldRef<NShivThrowVfx, Godot.Collections.Array<GpuParticles2D>> TintedParticles;
          internal readonly FieldInfo TransientField;
@@ -479,7 +477,7 @@ index a3f2f33..5be5949 100644
              if ((type == typeof(NBigSlashVfx) || type == typeof(NFireBurstVfx))
                  && TransientField?.FieldType != typeof(CancellationTokenSource))
                  throw new InvalidOperationException($"Unknown VFX cancellation/reset contract: {type}");
-@@ -255,6 +569,7 @@ internal static class CombatVfxPoolPatches
+@@ -256,6 +568,7 @@ internal static class CombatVfxPoolPatches
          private void Close()
          {
              Closed = true;
@@ -487,7 +485,7 @@ index a3f2f33..5be5949 100644
              foreach (var bucket in _buckets.Values)
                  while (bucket.Free.TryPop(out var entry))
                      if (GodotObject.IsInstanceValid(entry.Node)) entry.Node.QueueFree();
-@@ -301,7 +616,62 @@ internal static class CombatVfxPoolPatches
+@@ -302,7 +615,62 @@ internal static class CombatVfxPoolPatches
          }
          internal void Exiting()
          {
@@ -551,7 +549,7 @@ index a3f2f33..5be5949 100644
          }
          internal void Return()
          {
-@@ -313,8 +683,14 @@ internal static class CombatVfxPoolPatches
+@@ -314,8 +682,14 @@ internal static class CombatVfxPoolPatches
                  return;
              }
              Node.GetParent()?.RemoveChild(Node);
@@ -568,7 +566,7 @@ index a3f2f33..5be5949 100644
              Returning = false;
              var transient = Bucket.Contract.TransientField;
              if (transient?.GetValue(Node) is CancellationTokenSource cancellation) cancellation.Dispose();
-@@ -332,6 +708,7 @@ internal static class CombatVfxPoolPatches
+@@ -333,6 +707,7 @@ internal static class CombatVfxPoolPatches
          private readonly Vector2 _controlScale;
          private readonly Color _modulate, _selfModulate;
          private readonly bool _visible, _emitting;
@@ -576,7 +574,7 @@ index a3f2f33..5be5949 100644
          internal Snapshot(CanvasItem node)
          {
              Node = node;
-@@ -339,14 +716,17 @@ internal static class CombatVfxPoolPatches
+@@ -340,14 +715,17 @@ internal static class CombatVfxPoolPatches
              _transform = node is Node2D spatial ? spatial.Transform : Transform2D.Identity;
              _controlScale = node is Control control ? control.Scale : Vector2.One;
              _modulate = node.Modulate; _selfModulate = node.SelfModulate; _visible = node.Visible;

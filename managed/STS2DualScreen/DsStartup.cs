@@ -18,6 +18,9 @@ namespace STS2DualScreen;
 // into the game's cache afterwards, two at a time, in the background. One
 // played before it is warm loads the game's usual way (a cache miss).
 //
+// Newer compat packs load the set themselves, on the game thread and without
+// a session (DsDeferredPreload); the same split and wait apply to that pass.
+//
 // The bottom screen also waits for that preload before loading its own
 // menu art (CommonPreloaded), so the two don't compete for the loader.
 internal static class DsStartup
@@ -31,6 +34,7 @@ internal static class DsStartup
     private static readonly Queue<string> ToWarm = new();
     private static readonly List<string> Warming = new();
     private static object _cache;
+    private static ulong _packStartUsec;
     private static MethodInfo _setAsset, _containsKey;
     private static PropertyInfo _sessionTask;
     private static SceneTree _tree;
@@ -89,23 +93,60 @@ internal static class DsStartup
         try
         {
             _cache = __instance;
-            var all = paths.ToList();
-            var keep = new List<string>(all.Count);
-            foreach (var path in all)
-            {
-                if (path.StartsWith(DebugAudio, StringComparison.Ordinal) && path.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase))
-                    Deferred.Add(path);
-                else
-                    keep.Add(path);
-            }
-            paths = keep;
-            if (Deferred.Count > 0)
-                DsLog.Info($"startup: {Deferred.Count} debug sound(s) left out of the Common preload");
+            paths = DeferSounds(paths.ToList());
         }
         catch (Exception e)
         {
             DsLog.Warn($"startup: could not split the Common preload: {e.Message}");
         }
+    }
+
+    // The list without the sounds, which go to Deferred.
+    private static List<string> DeferSounds(IReadOnlyList<string> all)
+    {
+        var keep = new List<string>(all.Count);
+        foreach (var path in all)
+        {
+            if (path.StartsWith(DebugAudio, StringComparison.Ordinal) && path.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase))
+                Deferred.Add(path);
+            else
+                keep.Add(path);
+        }
+        if (Deferred.Count > 0)
+            DsLog.Info($"startup: {Deferred.Count} debug sound(s) left out of the Common preload");
+        return keep;
+    }
+
+    /// <summary>The compat pack is about to load [paths] itself: what it should load now.</summary>
+    public static IReadOnlyList<string> BeginPackPreload(IReadOnlyList<string> paths)
+    {
+        // Later passes (back at the menu) find everything cached.
+        if (CommonPreloaded || paths == null)
+        {
+            return paths;
+        }
+
+        _packStartUsec = Time.GetTicksUsec();
+        _cache ??= AssetCache();
+        var counted = new DsCountedPaths(_hooked && _cache != null ? DeferSounds(paths) : paths);
+        DsLoadingDetail.WatchSession(counted);
+        return counted;
+    }
+
+    /// <summary>The compat pack's pass ended, or can't be watched. Game thread only.</summary>
+    public static void EndPackPreload()
+    {
+        if (!CommonPreloaded)
+        {
+            OnCommonLoaded(_packStartUsec);
+        }
+    }
+
+    // PreloadManager.Cache, where the warmed sounds go.
+    private static object AssetCache()
+    {
+        var manager = AccessTools.TypeByName("MegaCrit.Sts2.Core.Assets.PreloadManager");
+        return manager == null ? null : AccessTools.Property(manager, "Cache")?.GetValue(null);
     }
 
     private static void CreateSessionPostfix(string name, object __result)

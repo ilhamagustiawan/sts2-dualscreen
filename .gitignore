@@ -17,6 +17,8 @@ launcher/app/src/main/assets/compat_packs/
 launcher/app/src/main/assets/bootstrap.pck
 launcher/app/src/main/assets/port_compat.pck
 launcher/app/src/main/assets/runtime_manifest.json
+# Licences of the source-built engine (tools/runtime/make-engine.sh)
+launcher/app/src/main/assets/native-licenses/
 # Our managed DLLs, staged by `make managed`
 launcher/app/src/main/assets/dualscreen/
 

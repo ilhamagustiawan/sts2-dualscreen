@@ -76,7 +76,7 @@ internal static class DsLoadingDetail
         }
     }
 
-    /// <summary>The game's Common preload session; its counters drive the line.</summary>
+    /// <summary>The Common preload, a game session or DsCountedPaths; its counters drive the line.</summary>
     public static void WatchSession(object session)
     {
         _session = session;
@@ -200,6 +200,12 @@ internal static class DsLoadingDetail
     // The session has no public counters; its queues hold what is left.
     private static (int loaded, int total) Counters(object session)
     {
+        // The compat pack's own pass counts itself.
+        if (session is DsCountedPaths paths)
+        {
+            return (paths.Visited, paths.Count);
+        }
+
         var loaded = ReadInt(session, "_totalLoaded");
         var left = 0;
         foreach (var queue in PendingQueues)

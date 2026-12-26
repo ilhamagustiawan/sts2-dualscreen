@@ -1,0 +1,20 @@
+--- a/src/mono/mono/mini/mini-runtime.c
++++ b/src/mono/mono/mini/mini-runtime.c
+@@ -2722,8 +2722,16 @@
+ 	    !(method->flags & (METHOD_ATTRIBUTE_ABSTRACT | METHOD_ATTRIBUTE_PINVOKE_IMPL)) &&
+ 	    !(method->iflags & (METHOD_IMPL_ATTRIBUTE_RUNTIME | METHOD_IMPL_ATTRIBUTE_INTERNAL_CALL | METHOD_IMPL_ATTRIBUTE_SYNCHRONIZED)) &&
+ 	    strcmp (method->name, ".cctor") && mono_method_metadata_has_header (method)) {
++		// A loaded AOT image's code stands: no second copy from the JIT, and,
++		// unlike the invocation path, no class initializer on this thread.
++		if (default_opt & MONO_OPT_AOT) {
++			ERROR_DECL (aot_error);
++			mono_class_init_internal (method->klass);
++			ok = mono_aot_get_method (method, aot_error) != NULL;
++			mono_error_cleanup (aot_error);
++		}
+ 		tls->sts2_prejit = method;
+-		if (lookup_method (method)) {
++		if (ok || lookup_method (method)) {
+ 			ok = 1;
+ 		} else if (wait_or_register_method_to_compile (method)) {
+ 			ok = lookup_method (method) != NULL;

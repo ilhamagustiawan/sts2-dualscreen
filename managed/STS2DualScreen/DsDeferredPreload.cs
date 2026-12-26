@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Reflection;
 using System.Threading.Tasks;
 using HarmonyLib;
 
@@ -18,17 +20,31 @@ namespace STS2DualScreen;
 // With the game's own preload on, the game is already loading those sets in
 // its 'Common' session, so the second pass only competes with it (some 10 s
 // on the Thor). Here that pass waits for the game's session instead.
+//
+// Newer packs hand the game an empty 'Common' session and load the sets
+// themselves, code first. That pass then runs as it is, counted for the line:
+//
+//   boot cover: Compiling combat code -> Preparing combat effects
+//            -> Loading assets 312/790 -> ... -> lifted, menu usable
 internal static class DsDeferredPreload
 {
     private const string PatchesType = "STS2Mobile.Patches.LifecycleAndPerformancePatches";
     private const string ScreenType = "STS2Mobile.Patches.AndroidStartupLoadingScreen";
+    private const string CodeWarmupType = "STS2Mobile.Patches.FirstRunCodeWarmup";
     private static readonly TimeSpan CommonWaitLimit = TimeSpan.FromSeconds(60);
 
     private const string StepGameplayAssets = "Loading gameplay assets";
     private const string StepMenus = "Preparing menus";
 
+    private const string StepCode = "Compiling combat code";
+    private const string StepEffects = "Preparing combat effects";
+
+    // Whether the preload was scheduled: a flag, an enum (0 = not started) in newer packs.
+    private const string StartedFlag = "_safePreloadStarted";
+    private const string StartedEnum = "_startup";
+
     private static Func<bool> _originalCommonPreload;
-    private static AccessTools.FieldRef<bool> _preloadStarted;
+    private static FieldInfo _preloadStarted;
     private static object _noScreen;
 
     public static void Apply(Harmony harmony)
@@ -46,7 +62,12 @@ internal static class DsDeferredPreload
             var serialized = AccessTools.Method(patches, "RunSerializedAndroidPreloadAsync", new[] { screen });
             _originalCommonPreload = Getter<bool>(patches, "ShouldUseOriginalCommonMainMenuPreload");
 
-            if (serialized != null && _originalCommonPreload != null)
+            var packLoads = AccessTools.Field(patches, StartedEnum) != null;
+            if (packLoads)
+            {
+                WatchPackPreload(harmony, patches, serialized);
+            }
+            else if (serialized != null && _originalCommonPreload != null)
             {
                 harmony.Patch(serialized, prefix: new HarmonyMethod(typeof(DsDeferredPreload), nameof(SerializedPrefix)));
             }
@@ -55,13 +76,13 @@ internal static class DsDeferredPreload
             // for the whole preload and lifted at its end.
             var start = AccessTools.Method(patches, "StartSafeDeferredPreload");
             var run = AccessTools.Method(patches, "RunSafeDeferredPreloadAsync");
-            var started = AccessTools.Field(patches, "_safePreloadStarted");
+            var started = AccessTools.Field(patches, packLoads ? StartedEnum : StartedFlag);
             if (showScreen == null || start == null || run == null || started == null)
             {
                 DsLog.Warn("deferred preload: compat preload flow not found; its loading screen stays");
                 return;
             }
-            _preloadStarted = AccessTools.StaticFieldRefAccess<bool>(started);
+            _preloadStarted = started;
             _noScreen = AccessTools.Method(typeof(Task), nameof(Task.FromResult))
                 .MakeGenericMethod(screen)
                 .Invoke(null, new object[] { null });
@@ -79,6 +100,24 @@ internal static class DsDeferredPreload
         }
     }
 
+    // The pack's own pass over the Common and MainMenu sets: counted, and its
+    // end is what DsStartup's waiters (lower-screen art, debug sounds) wait for.
+    private static void WatchPackPreload(Harmony harmony, Type patches, MethodInfo serialized)
+    {
+        var collect = AccessTools.Method(patches, "CollectCommonAndMainMenuAssetPaths");
+        if (serialized == null || collect?.ReturnType != typeof(IReadOnlyList<string>))
+        {
+            DsLog.Warn("deferred preload: compat asset pass not found; nothing waits for it");
+            DsStartup.EndPackPreload();
+            return;
+        }
+        harmony.Patch(collect, postfix: new HarmonyMethod(typeof(DsDeferredPreload), nameof(CollectPostfix)));
+        harmony.Patch(serialized, postfix: new HarmonyMethod(typeof(DsDeferredPreload), nameof(SerializedPostfix)));
+
+        PatchStep(harmony, AccessTools.TypeByName(CodeWarmupType), "StartAsync", nameof(CodePrefix));
+        PatchStep(harmony, patches, "CacheCombatEffectsAsync", nameof(EffectsPrefix));
+    }
+
     private static Func<T> Getter<T>(Type type, string name)
     {
         var method = AccessTools.Method(type, name, Type.EmptyTypes);
@@ -87,7 +126,7 @@ internal static class DsDeferredPreload
 
     private static void PatchStep(Harmony harmony, Type patches, string method, string prefix)
     {
-        var target = AccessTools.Method(patches, method);
+        var target = patches == null ? null : AccessTools.Method(patches, method);
         if (target == null)
         {
             DsLog.Warn($"deferred preload: {method} not found; its step goes unnamed");
@@ -107,7 +146,7 @@ internal static class DsDeferredPreload
     // which the menu would otherwise lift a couple of frames later.
     private static void StartPostfix()
     {
-        if (_preloadStarted())
+        if (Convert.ToInt32(_preloadStarted.GetValue(null)) != 0)
         {
             DsBootCover.HoldTop();
         }
@@ -125,6 +164,22 @@ internal static class DsDeferredPreload
     }
 
     private static void GameplayAssetsPrefix() => DsLoadingDetail.SetStep(StepGameplayAssets, DsLoadingDetail.GameplayAt);
+
+    private static void CodePrefix() => DsLoadingDetail.SetStep(StepCode, 0f);
+
+    private static void EffectsPrefix() => DsLoadingDetail.SetStep(StepEffects);
+
+    private static void CollectPostfix(ref IReadOnlyList<string> __result) => __result = DsStartup.BeginPackPreload(__result);
+
+    // Success or not; the step after it draws the card and attack effects.
+    private static void SerializedPostfix(Task __result)
+    {
+        __result.ContinueWith(_ => Godot.Callable.From(() =>
+        {
+            DsLoadingDetail.SetStep(StepEffects, DsLoadingDetail.CodeAt);
+            DsStartup.EndPackPreload();
+        }).CallDeferred());
+    }
 
     private static void MenusPrefix() => DsLoadingDetail.SetStep(StepMenus, DsLoadingDetail.MenusAt);
 

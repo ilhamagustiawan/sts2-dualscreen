@@ -30,6 +30,7 @@ public static class DsEntry
         DsDeferredPreload.Apply(Harmony);
         DsStartupLoadingScreenStyle.Apply(Harmony);
         DsLoadingDetail.Apply(Harmony);
+        DsIdlePacing.Apply(Harmony);
         DsAnimWarmup.Apply(Harmony);
         DsUploadWarmup.Apply(Harmony);
         DsPowerIcons.Apply(Harmony);

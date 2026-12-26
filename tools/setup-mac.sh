@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Install the macOS toolchain needed to build sts2-dualscreen.
 #   JDK 21, Android SDK (platform 35, build-tools 35.0.0, NDK 28.1, CMake 3.22.1),
-#   .NET 9 SDK, GNU bash + coreutils (scripts use bash 4 features), dex2jar.
+#   .NET 9 SDK, CMake (source-built Mono), GNU bash + coreutils (scripts use bash 4 features), dex2jar.
 set -euo pipefail
 
 need_brew() { command -v brew >/dev/null || { echo "Homebrew is required: https://brew.sh" >&2; exit 1; }; }
 need_brew
 
 # Everything here installs without sudo (no .pkg installers).
-brew install bash coreutils dex2jar openjdk@21
+brew install bash cmake coreutils dex2jar openjdk@21
 brew install --cask android-commandlinetools
 
 export JAVA_HOME="$(brew --prefix openjdk@21)/libexec/openjdk.jdk/Contents/Home"

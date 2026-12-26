@@ -4,9 +4,12 @@
 #   make runtime   take the engine runtime from the Sts2MobileLauncher release APK
 #   make compat    rebuild the game's compat pack target from source, with the
 #                  pool patches (COMPAT_REF=<dir with sts2.dll> once; saved)
+#   make engine    build Godot and Mono from source with Sts2MobileLauncher's
+#                  performance patches, in place of the prebuilt pair
 #   make managed   build the entry shim and the dual-screen layer (C#)
 #   make apk       build dist/sts2-dualscreen-<version>.apk (for playing);
-#                  COMPAT=release keeps the released compat pack as is
+#                  COMPAT=release keeps the released compat pack as is,
+#                  ENGINE=release the prebuilt engine and Mono
 #   make install   adb install it
 #   make dev-apk   build dist/sts2-dualscreen-<version>-dev.apk (debuggable: run-as works)
 #   make install-dev   adb install that
@@ -37,6 +40,10 @@ RUNTIME_STAMP := $(ASSETS)/runtime_manifest.json
 COMPAT_STAMP := .cache/runtime/compat/stamp
 COMPAT ?= patched
 COMPAT_DEP := $(if $(filter release,$(COMPAT)),,$(COMPAT_STAMP))
+# The source-built engine: staged again when the runtime or its recipe is newer.
+ENGINE_STAMP := .cache/runtime/engine/stamp
+ENGINE ?= source
+ENGINE_DEP := $(if $(filter release,$(ENGINE)),,$(ENGINE_STAMP))
 TOOLCHAIN_STAMP := .cache/aot-toolchain/jniLibs/arm64-v8a/libaotcross.so
 PACKAGE := dev.sts2ds
 RUNTIME_TAG ?= v0.1.13
@@ -45,7 +52,7 @@ GODOT_AAR_STOCK := .cache/runtime/$(RUNTIME_TAG)/godot-4.5.1.stable.aar
 GODOT_INPUT := tools/runtime/godot-input
 ANDROID_JAR := $(ANDROID_HOME)/platforms/android-35/android.jar
 
-.PHONY: setup runtime compat toolchain managed apk install dev-apk install-dev debug-apk install-debug dev aot aot-remove test test-runtime clean logcat
+.PHONY: setup runtime engine compat toolchain managed apk install dev-apk install-dev debug-apk install-debug dev aot aot-remove test test-runtime clean logcat
 
 setup:
 	./tools/setup-mac.sh
@@ -58,6 +65,17 @@ runtime:
 
 compat: $(RUNTIME_STAMP)
 	./tools/runtime/make-compat.sh
+
+engine: $(RUNTIME_STAMP)
+	./tools/runtime/make-engine.sh
+	touch $(ENGINE_STAMP)
+
+# Not the runtime manifest: this step and the compat one write to it.
+$(ENGINE_STAMP): $(GODOT_AAR) tools/runtime/make-engine.sh $(wildcard tools/runtime/godot-swap/* tools/runtime/engine-patches/*)
+	./tools/runtime/make-engine.sh
+	touch $@
+
+$(GODOT_AAR): | $(RUNTIME_STAMP)
 
 $(TOOLCHAIN_STAMP): tools/aot/make-toolchain.sh
 	./tools/aot/make-toolchain.sh
@@ -80,7 +98,7 @@ managed: $(RUNTIME_STAMP)
 launcher/local.properties:
 	echo "sdk.dir=$(ANDROID_HOME)" > $@
 
-apk: managed $(COMPAT_DEP) $(TOOLCHAIN_STAMP) launcher/local.properties
+apk: managed $(ENGINE_DEP) $(COMPAT_DEP) $(TOOLCHAIN_STAMP) launcher/local.properties
 	cd launcher && ./gradlew --no-daemon -q assembleRelease
 	mkdir -p dist
 	cp $(APK) $(DIST)
@@ -92,7 +110,7 @@ install:
 DEV_APK := launcher/app/build/outputs/apk/devel/sts2-dualscreen-$(VERSION)-devel.apk
 DEV_DIST := dist/sts2-dualscreen-$(VERSION)-dev.apk
 
-dev-apk: managed $(COMPAT_DEP) $(TOOLCHAIN_STAMP) launcher/local.properties
+dev-apk: managed $(ENGINE_DEP) $(COMPAT_DEP) $(TOOLCHAIN_STAMP) launcher/local.properties
 	cd launcher && ./gradlew --no-daemon -q assembleDevel
 	mkdir -p dist
 	cp $(DEV_APK) $(DEV_DIST)
@@ -104,7 +122,7 @@ install-dev:
 DEBUG_APK := launcher/app/build/outputs/apk/debug/sts2-dualscreen-$(VERSION)-debug.apk
 DEBUG_DIST := dist/sts2-dualscreen-$(VERSION)-debug.apk
 
-debug-apk: managed $(COMPAT_DEP) $(TOOLCHAIN_STAMP) launcher/local.properties
+debug-apk: managed $(ENGINE_DEP) $(COMPAT_DEP) $(TOOLCHAIN_STAMP) launcher/local.properties
 	cd launcher && ./gradlew --no-daemon -q assembleDebug
 	mkdir -p dist
 	cp $(DEBUG_APK) $(DEBUG_DIST)

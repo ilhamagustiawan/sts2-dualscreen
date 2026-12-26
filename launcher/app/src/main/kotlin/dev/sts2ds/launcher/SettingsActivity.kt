@@ -135,7 +135,13 @@ class SettingsActivity : Activity() {
         }
         bind(R.id.sw_combat_code, settings.combatCodeWarmup) { on ->
             settings.combatCodeWarmup = on
-            edit("combat code warmup → $on") { it.put(GameSettingsFile.KEY_COMBAT_CODE_WARMUP, on) }
+            edit("combat code warmup → $on") {
+                for ((key, value) in GameSettingsFile.combatCodeKeys(on)) it.put(key, value)
+            }
+        }
+        bind(R.id.sw_low_level, settings.lowLevel) { on ->
+            settings.lowLevel = on
+            edit("low-level optimizations → $on") { it.put(GameSettingsFile.KEY_LOW_LEVEL, on) }
         }
         bind(R.id.sw_vfx_pool, settings.vfxPool) { on ->
             settings.vfxPool = on
@@ -163,7 +169,7 @@ class SettingsActivity : Activity() {
         ) { mode -> edit("vsync → $mode") { it.put(GameSettingsFile.KEY_VSYNC, mode) } }
 
         choose(
-            R.id.sp_fps_limit, GameSettingsFile.FPS_LIMITS, settingsJson.optInt(GameSettingsFile.KEY_FPS_LIMIT, 60),
+            R.id.sp_fps_limit, GameSettingsFile.FPS_LIMITS, settingsJson.optInt(GameSettingsFile.KEY_FPS_LIMIT, GameSettingsFile.FPS_STANDARD),
             { if (it > 0) "$it" else getString(R.string.settings_fps_limit_none) },
         ) { limit -> edit("fps limit → $limit") { it.put(GameSettingsFile.KEY_FPS_LIMIT, limit) } }
         choose(

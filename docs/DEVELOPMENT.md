@@ -39,7 +39,7 @@ settings: [PERFORMANCE.md](PERFORMANCE.md). Mono AOT experiment:
 | `launcher/app/src/main/cpp/` | `libsts2ds`: surface blit, touch queue, performance hint |
 | `managed/STS2DsEntry/` | the entry shim, built as an assembly named `STS2Mobile` |
 | `managed/STS2DualScreen/` | the lower screen |
-| `tools/runtime/` | runtime extraction and compat pack rebuild |
+| `tools/runtime/` | runtime extraction, engine and Mono build, compat pack rebuild |
 | `scripts/` | `build.sh`, `release.sh` |
 
 C# rules: no compile-time reference to `sts2.dll` (types by name through
@@ -64,14 +64,22 @@ comes from Maven Central.
 
 It then rebuilds your game version's compat pack from source with the
 patches in `tools/runtime/compat-patches/` (the combat VFX pool). That needs
-your own `sts2.dll` once, pulled from the device after the game downloads:
+your own `sts2.dll` and `Steamworks.NET.dll` once per game version, pulled
+from the device after the game downloads:
 
 ```bash
-mkdir -p g && adb pull /sdcard/Android/data/dev.sts2ds/files/depot/data_sts2_windows_x86_64/sts2.dll g/
+D=/sdcard/Android/data/dev.sts2ds/files/depot/data_sts2_windows_x86_64
+mkdir -p g && adb pull $D/sts2.dll g/ && adb pull $D/Steamworks.NET.dll g/
 make compat COMPAT_REF=g   # saved under .cache; later builds reuse it
 ```
 
 `make apk COMPAT=release` skips this and ships the released pack as is.
+
+It also builds Godot 4.5.1 and Mono 9.0.7 from source with Sts2MobileLauncher's
+performance patches, in place of the prebuilt pair (`make engine`: sources
+pinned, into `.cache`; a few minutes the first time, seconds after).
+`make apk ENGINE=release` keeps the prebuilt pair; run `make runtime` first if
+a source-built one is staged.
 
 Every APK also carries the AOT toolchain the app runs on the device
 (`make toolchain`: NuGet and Alpine packages, pinned, into `.cache`; see

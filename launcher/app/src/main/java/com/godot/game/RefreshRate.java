@@ -1,6 +1,8 @@
 package com.godot.game;
 
 import android.app.Activity;
+import android.content.Context;
+import android.hardware.display.DisplayManager;
 import android.os.Build;
 import android.util.Log;
 import dev.sts2ds.AppLog;
@@ -53,14 +55,14 @@ public final class RefreshRate {
         return best;
     }
 
-    /** Applies [mode] to the activity's window and to the game's surface. */
-    public static void apply(Activity activity, String mode) {
-        Window window = activity.getWindow();
-        Display display = Build.VERSION.SDK_INT >= 30 ? activity.getDisplay() : activity.getWindowManager().getDefaultDisplay();
-        if (window == null || display == null) return;
+    /** Whether the top screen has a mode above 60 Hz at its current size. */
+    public static boolean supportsHigh(Context context) {
+        DisplayManager displays = context.getSystemService(DisplayManager.class);
+        Display display = displays == null ? null : displays.getDisplay(Display.DEFAULT_DISPLAY);
+        return display != null && choose(display, HIGH) != null;
+    }
 
-        int modeId = 0;
-        float hz = 0f;
+    private static Display.Mode choose(Display display, String mode) {
         Display.Mode current = display.getMode();
         Display.Mode[] modes = display.getSupportedModes();
         int[] widths = new int[modes.length];
@@ -72,9 +74,21 @@ public final class RefreshRate {
             rates[i] = modes[i].getRefreshRate();
         }
         int chosen = choose(widths, heights, rates, current.getPhysicalWidth(), current.getPhysicalHeight(), mode);
-        if (chosen >= 0) {
-            modeId = modes[chosen].getModeId();
-            hz = modes[chosen].getRefreshRate();
+        return chosen < 0 ? null : modes[chosen];
+    }
+
+    /** Applies [mode] to the activity's window and to the game's surface. */
+    public static void apply(Activity activity, String mode) {
+        Window window = activity.getWindow();
+        Display display = Build.VERSION.SDK_INT >= 30 ? activity.getDisplay() : activity.getWindowManager().getDefaultDisplay();
+        if (window == null || display == null) return;
+
+        int modeId = 0;
+        float hz = 0f;
+        Display.Mode chosen = choose(display, mode);
+        if (chosen != null) {
+            modeId = chosen.getModeId();
+            hz = chosen.getRefreshRate();
         } else if (!SYSTEM.equals(mode)) {
             Log.w(TAG, "Refresh rate " + mode + ": no matching mode; leaving it to the system");
         }

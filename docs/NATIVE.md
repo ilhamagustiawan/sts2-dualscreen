@@ -255,6 +255,13 @@ the user's own copy and never leave it.
   Harmony (`ds_aot_unlock`). On a device whose SELinux policy refuses
   writable code (`execmem`), a detour on an image would crash: there, turn
   the setting off.
+- **The source-built Mono.** `make engine` builds the runtime's Mono from
+  9.0.7 with Sts2MobileLauncher's patches. They leave the AOT file format and
+  the offsets compiled code uses alone, so the stock compiler still fits.
+  Their compile on other threads skipped the images and would have compiled
+  covered methods a second time; `tools/runtime/engine-patches/prejit-aot.patch`
+  makes it take the image's code. On the Thor the images load under this Mono:
+  the combat warmup covers 5,000 methods in 0.2 s.
 - **Fallback.** A failed image stays on the JIT. The setting off deletes the
   images, and the game starts exactly as before.
 

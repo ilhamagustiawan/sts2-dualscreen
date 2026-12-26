@@ -28,6 +28,7 @@ package dev.sts2ds.launcher
 import android.content.Context
 import android.content.SharedPreferences
 import android.system.Os
+import com.godot.game.RefreshRate
 import dev.sts2ds.BuildConfig
 import org.json.JSONObject
 import java.io.File
@@ -106,7 +107,7 @@ object GamePrep {
         }
         val started = System.nanoTime()
         val settings = SettingsStore(context)
-        configureEnvironment(files)
+        configureEnvironment(files, settings.lowLevel)
 
         val state = context.getSharedPreferences("game_prep", Context.MODE_PRIVATE)
         val version = readVersion(gameDir)
@@ -241,15 +242,17 @@ object GamePrep {
                 LauncherLog.debug("settings.save not created yet; performance defaults apply next launch")
             } else {
                 val firstTime = !settings.perfDefaultsApplied
-                // The Balanced preset locks the panel to 60 Hz, over the
-                // compat pack's in-game toggle too.
-                val refresh = if (firstTime) SettingsStore.REFRESH_60HZ else GameSettingsFile.refreshAfterGame(
+                // The Balanced preset sets the panel to match its FPS cap,
+                // over the compat pack's in-game toggle too.
+                val highRefresh = firstTime && RefreshRate.supportsHigh(context)
+                val preset = if (highRefresh) SettingsStore.REFRESH_HIGH else SettingsStore.REFRESH_60HZ
+                val refresh = if (firstTime) preset else GameSettingsFile.refreshAfterGame(
                     settings.refreshRate,
                     if (json.has(GameSettingsFile.KEY_HIGH_REFRESH)) json.optBoolean(GameSettingsFile.KEY_HIGH_REFRESH) else null,
                 )
                 if (refresh != settings.refreshRate) settings.refreshRate = refresh
                 var changed = GameSettingsFile.ensurePerformanceDefaults(
-                    json, firstTime, settings.combatCodeWarmup, settings.vfxPool,
+                    json, firstTime, settings.combatCodeWarmup, settings.vfxPool, settings.lowLevel, highRefresh,
                 )
                 changed = GameSettingsFile.markDisclaimerSeen(json) || changed
                 val high = refresh == SettingsStore.REFRESH_HIGH
@@ -266,7 +269,8 @@ object GamePrep {
                         "vsync ${json.opt(GameSettingsFile.KEY_VSYNC)}, fps_limit ${json.opt(GameSettingsFile.KEY_FPS_LIMIT)}, " +
                         "skip_intro ${json.opt(GameSettingsFile.KEY_SKIP_INTRO)}, warmups ${GameSettingsFile.warmupsEnabled(json)}, " +
                         "shader ${json.opt(GameSettingsFile.KEY_SHADER_MODE)}, replicas ${json.opt(GameSettingsFile.KEY_RENDER_WARMUP)}, " +
-                        "combat_code ${settings.combatCodeWarmup}, vfx_pool ${settings.vfxPool}" +
+                        "combat_code ${settings.combatCodeWarmup}, vfx_pool ${settings.vfxPool}, " +
+                        "low_level ${settings.lowLevel}, gc ${Os.getenv(MonoGc.ENV) ?: "default"}" +
                         if (firstTime) " (defaults applied)" else ""
                 )
             }
@@ -482,7 +486,7 @@ object GamePrep {
      * ApplicationData from HOME/.config and caches it (see
      * Sts2MobileLauncher's AndroidRuntimeEnvironment).
      */
-    private fun configureEnvironment(files: File) {
+    private fun configureEnvironment(files: File, lowLevel: Boolean) {
         File(files, ".config").mkdirs()
         val tmp = File(files, "tmp").apply { mkdirs() }
         try {
@@ -491,6 +495,10 @@ object GamePrep {
             Os.setenv("TMP", tmp.absolutePath, true)
             Os.setenv("TEMP", tmp.absolutePath, true)
             System.setProperty("java.io.tmpdir", tmp.absolutePath)
+
+            val gc = MonoGc.params(Runtime.getRuntime().availableProcessors(), lowLevel, Os.getenv(MonoGc.ENV))
+            if (gc != null) Os.setenv(MonoGc.ENV, gc, true) else Os.unsetenv(MonoGc.ENV)
+
             // Mono's AOT log (logcat tag Mono): which images it found, used
             // or refused (docs/NATIVE.md). It logs every method too, so only
             // when `make aot AOT_LOG=1` asked for it, never while measuring.

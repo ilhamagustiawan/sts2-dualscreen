@@ -94,8 +94,9 @@ class SettingsStore(context: Context) {
 
     /**
      * Top-screen refresh rate while the game runs: "system", "60hz" or "high".
-     * 60 Hz by default: the game is capped at 60, and a 120 Hz panel showing
-     * 60 fps without vsync paces frames unevenly.
+     * The performance defaults set it with the FPS cap (GameSettingsFile): the
+     * highest with 120, else 60 Hz, as a 120 Hz panel showing 60 fps without
+     * vsync paces frames unevenly.
      */
     var refreshRate: String
         get() = prefs.getString(KEY_REFRESH_RATE, REFRESH_60HZ) ?: REFRESH_60HZ
@@ -118,6 +119,14 @@ class SettingsStore(context: Context) {
     var combatCodeWarmup: Boolean
         get() = prefs.getBoolean(KEY_COMBAT_CODE_WARMUP, true)
         set(value) { prefs.edit().putBoolean(KEY_COMBAT_CODE_WARMUP, value).apply() }
+
+    /**
+     * Sts2MobileLauncher's "low-level optimization" (GameSettingsFile.KEY_LOW_LEVEL)
+     * and its parallel garbage collector ([MonoGc]). On by default, as there.
+     */
+    var lowLevel: Boolean
+        get() = prefs.getBoolean(KEY_LOW_LEVEL, true)
+        set(value) { prefs.edit().putBoolean(KEY_LOW_LEVEL, value).apply() }
 
     /**
      * Have the compat pack reuse combat effects per room instead of
@@ -221,9 +230,10 @@ class SettingsStore(context: Context) {
         private const val KEY_GAME_BRANCH = "game_branch"
         private const val KEY_PARTICLE_AMOUNT = "particle_amount"
         private const val KEY_REFRESH_RATE = "refresh_rate"
-        private const val KEY_PERF_DEFAULTS = "perf_defaults_v4"
+        private const val KEY_PERF_DEFAULTS = "perf_defaults_v5"
         private const val KEY_COMBAT_CODE_WARMUP = "combat_code_warmup"
         private const val KEY_VFX_POOL = "vfx_pool"
+        private const val KEY_LOW_LEVEL = "low_level_optimization"
         private const val KEY_PERF_HINT = "perf_hint"
         private const val KEY_AOT = "aot"
         private const val KEY_SAVE_PIPELINES = "save_pipelines_often"

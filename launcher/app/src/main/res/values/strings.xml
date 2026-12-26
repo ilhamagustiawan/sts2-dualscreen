@@ -107,7 +107,7 @@
     <string name="settings_warmups_subtitle">Draws copies of card and attack effects during loading to reduce first-use stutters. Uses extra memory and adds loading time.</string>
     <string name="settings_fps_limit">FPS limit</string>
     <string name="settings_fps_limit_none">None</string>
-    <string name="settings_fps_limit_subtitle">60 is the usual, and needed with VSync off. With VSync on, None leaves the pace to vsync and the frame pacer, without the game\'s own limiter waiting on top, which can now and then skip a frame. With VSync off, None is uncapped.</string>
+    <string name="settings_fps_limit_subtitle">120 is the default on a fast screen, 60 elsewhere; 60 saves battery and heat. With VSync on, None leaves the pace to vsync and the frame pacer, without the game\'s own limiter waiting on top, which can now and then skip a frame. With VSync off, None is uncapped.</string>
     <string name="settings_frame_pacing">Frame pacing</string>
     <string name="settings_pacing_steady">Steady (default)</string>
     <string name="settings_pacing_adaptive">Adaptive</string>
@@ -125,6 +125,8 @@
     <string name="settings_vfx_pool">Pool combat effects</string>
     <string name="settings_vfx_pool_subtitle">Reuses card and hit effects within a room instead of building each one anew, which removes the stutter as cards are played. Off: only a few effects are reused. Needs the rebuilt compat pack; applies on the next launch.</string>
     <string name="settings_combat_code_subtitle">While the game loads, compiles the code for attacks, damage and effects ahead of time, so the first card of a fight does not stutter. Code only: no animations are played.</string>
+    <string name="settings_low_level">Low-level optimizations</string>
+    <string name="settings_low_level_subtitle">Sts2MobileLauncher\'s defaults: always keeps shared assets and effects loaded, prepares each room as it opens, speeds up cards and text, and collects garbage on several cores. Needs a recent compat pack for all but the last.</string>
     <string name="settings_preload">Preload game assets</string>
     <string name="settings_preload_subtitle">Loads common assets after the main menu and keeps them loaded between rooms, instead of loading mid-fight.</string>
     <string name="settings_render_size">Render resolution</string>
@@ -134,12 +136,12 @@
     <string name="settings_msaa_off">Off</string>
     <string name="settings_msaa_subtitle">Smooths edges at a GPU cost; Off is recommended.</string>
     <string name="settings_vsync">VSync</string>
-    <string name="settings_vsync_subtitle">Off by default: the 60 FPS limit sets the pace. On waits for each screen refresh, for steadier frames at a little more input delay.</string>
+    <string name="settings_vsync_subtitle">Off by default: the FPS limit sets the pace. On waits for each screen refresh, for steadier frames at a little more input delay.</string>
     <string name="settings_refresh_rate">Top screen refresh rate</string>
     <string name="settings_refresh_system">System</string>
     <string name="settings_refresh_60">60 Hz</string>
     <string name="settings_refresh_high">Highest</string>
-    <string name="settings_refresh_rate_subtitle">60 Hz matches the game\'s 60 FPS limit for even frame pacing; Highest only helps with a higher limit.</string>
+    <string name="settings_refresh_rate_subtitle">Match it to the FPS limit for even frame pacing: Highest with 120, 60 Hz with 60.</string>
     <string name="settings_opengl">Use OpenGL instead of Vulkan</string>
     <string name="settings_opengl_subtitle">For comparison on devices where Vulkan misbehaves. The lower screen is cheaper to mirror on Vulkan.</string>
     <string name="settings_overlay">Performance overlay</string>

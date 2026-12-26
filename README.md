@@ -81,8 +81,11 @@ MIT — see [LICENSE](LICENSE).
   jakobkhansen: the launcher, Steam sign-in, depot download, cloud saves and
   the second-screen touch handling are adapted from it.
 - [Sts2MobileLauncher](https://github.com/ModinMobileSTS/Sts2MobileLauncher)
-  (MIT) by ModinMobileSTS: the Android engine runtime, its compatibility pack
-  and launch staging rules.
+  (MIT) by ModinMobileSTS: the Android engine runtime, its compatibility pack,
+  the performance patches for Godot and Mono, and launch staging rules.
+- [Godot](https://github.com/godotengine/godot) (MIT) and Mono from
+  [dotnet/runtime](https://github.com/dotnet/runtime) (MIT), built from source
+  with those patches. Their licences are in the APK (`assets/native-licenses`).
 
 The APK carries an AOT toolchain, run on the device only (see
 [docs/NATIVE.md](docs/NATIVE.md)): Mono's `mono-aot-cross` 9.0.7 (MIT, .NET

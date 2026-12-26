@@ -7,6 +7,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GameSettingsFileTest {
+    // Sts2MobileLauncher's own key names: the compat pack reads these.
+    private val OPTIMIZATION_KEYS = listOf(
+        "android_low_level_optimization_enabled",
+        "android_optimization_gles_enabled",
+        "android_optimization_combat_code_enabled",
+        "android_optimization_vfx_enabled",
+        "android_optimization_learning_enabled",
+    )
+
     private fun playerSettings() = JSONObject()
         .put("fps_limit", 60)
         .put("msaa", 4)
@@ -54,6 +63,17 @@ class GameSettingsFileTest {
         assertFalse(json.getBoolean("preload_gameplay_assets_enabled"))
         assertTrue(GameSettingsFile.warmupsEnabled(json))
         assertEquals("kept", json.getString("some_future_key"))
+    }
+
+    @Test
+    fun firstTimeCapsAt120OnAFastScreen() {
+        val json = playerSettings()
+        GameSettingsFile.ensurePerformanceDefaults(json, firstTime = true, highRefresh = true)
+        assertEquals(120, json.getInt("fps_limit"))
+        // Later launches keep the player's own cap.
+        json.put("fps_limit", 60)
+        assertFalse(GameSettingsFile.ensurePerformanceDefaults(json, firstTime = false, highRefresh = true))
+        assertEquals(60, json.getInt("fps_limit"))
     }
 
     @Test
@@ -146,6 +166,33 @@ class GameSettingsFileTest {
         assertFalse(GameSettingsFile.ensurePerformanceDefaults(json, firstTime = false, vfxPool = false))
         assertTrue(GameSettingsFile.ensurePerformanceDefaults(json, firstTime = false, vfxPool = true))
         assertEquals(GameSettingsFile.VFX_POOL_ALL, json.getString(GameSettingsFile.KEY_VFX_POOL_SCOPE))
+    }
+
+    @Test
+    fun lowLevelOptimizationsAreOnByDefault() {
+        val json = playerSettings()
+        GameSettingsFile.ensurePerformanceDefaults(json, firstTime = false)
+        for (key in OPTIMIZATION_KEYS) assertTrue(key, json.getBoolean(key))
+    }
+
+    @Test
+    fun lowLevelOptimizationsFollowTheLauncherSwitch() {
+        val json = playerSettings()
+        GameSettingsFile.ensurePerformanceDefaults(json, firstTime = true, lowLevel = false)
+        assertFalse(json.getBoolean(GameSettingsFile.KEY_LOW_LEVEL))
+        assertFalse(GameSettingsFile.ensurePerformanceDefaults(json, firstTime = false, lowLevel = false))
+        assertTrue(GameSettingsFile.ensurePerformanceDefaults(json, firstTime = false, lowLevel = true))
+        assertTrue(json.getBoolean(GameSettingsFile.KEY_LOW_LEVEL))
+    }
+
+    @Test
+    fun optimizationPartsFollowTheirOwnSwitches() {
+        val json = playerSettings()
+        GameSettingsFile.ensurePerformanceDefaults(json, firstTime = true, combatCode = false)
+        assertFalse(json.getBoolean(GameSettingsFile.KEY_OPTIMIZE_COMBAT_CODE))
+        GameSettingsFile.setWarmups(json, false)
+        assertFalse(GameSettingsFile.ensurePerformanceDefaults(json, firstTime = false, combatCode = false))
+        assertFalse(json.getBoolean(GameSettingsFile.KEY_OPTIMIZE_VFX))
     }
 
     @Test

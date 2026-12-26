@@ -109,6 +109,21 @@ class GameSettingsFile(val file: File) {
         const val VFX_POOL_ALL = "all"
         const val VFX_POOL_STOCK = "stock"
 
+        /**
+         * Sts2MobileLauncher's "low-level optimization", on there by default.
+         * Compat packs that know it swap most preload keys below for a fixed
+         * set: shared assets and combat effects cached at startup, each
+         * room's visuals warmed in its transition, a learned list of code to
+         * compile, faster card, hand and text paths. Older packs ignore it.
+         * Set from the launcher's switch every launch.
+         *
+         * Its parts: [KEY_OPTIMIZE_COMBAT_CODE] follows [KEY_COMBAT_CODE_WARMUP],
+         * [KEY_OPTIMIZE_VFX] the warmups; the GLES one does nothing on Vulkan.
+         */
+        const val KEY_LOW_LEVEL = "android_low_level_optimization_enabled"
+        const val KEY_OPTIMIZE_COMBAT_CODE = "android_optimization_combat_code_enabled"
+        const val KEY_OPTIMIZE_VFX = "android_optimization_vfx_enabled"
+
         /** Always present; filled in only where missing so in-game changes stay. */
         private val BASE_DEFAULTS: Map<String, Any> = linkedMapOf(
             KEY_PRELOAD to true,
@@ -122,6 +137,8 @@ class GameSettingsFile(val file: File) {
             "preload_vfx_tree_warmup_scope" to "safe",
             "preload_vfx_tree_warmup_frames" to 3,
             "preload_combat_animation_warmup_frames" to 1,
+            "android_optimization_gles_enabled" to true,
+            "android_optimization_learning_enabled" to true,
             KEY_OVERLAY to false,
         )
 
@@ -141,6 +158,7 @@ class GameSettingsFile(val file: File) {
             KEY_SHADER_MODE to "load_resources",
             "preload_vfx_mode" to "hot",
             "preload_vfx_retain_cache_enabled" to true,
+            KEY_OPTIMIZE_VFX to true,
             "preload_gameplay_assets_enabled" to false,
         )
 
@@ -152,20 +170,24 @@ class GameSettingsFile(val file: File) {
             KEY_SHADER_MODE to "off",
             "preload_vfx_mode" to "off",
             "preload_vfx_retain_cache_enabled" to false,
+            KEY_OPTIMIZE_VFX to false,
             "preload_gameplay_assets_enabled" to false,
         )
 
+        /** Sts2MobileLauncher's caps: 120 where the screen refreshes faster than 60 Hz. */
+        const val FPS_HIGH = 120
+        const val FPS_STANDARD = 60
+
         /**
          * Balanced, applied once: native resolution, vsync off, with the
-         * game's own limiter holding 60 and the launcher locking the panel to
-         * 60 Hz, and straight to the main menu. A lower render size only
-         * blurred the art. Keep the 60 cap with vsync off: without it the
-         * game renders as fast as the GPU allows.
+         * game's own limiter holding [FPS_HIGH] or [FPS_STANDARD] and the
+         * launcher setting the panel to match, and straight to the main menu.
+         * A lower render size only blurred the art. Keep a cap with vsync
+         * off: without it the game renders as fast as the GPU allows.
          */
         private val BALANCED_PRESET: Map<String, Any> = linkedMapOf(
             KEY_MSAA to 0,
             KEY_VSYNC to DEFAULT_VSYNC,
-            KEY_FPS_LIMIT to 60,
             KEY_SKIP_INTRO to true,
         )
         val BALANCED_RENDER_SIZE = 0 to 0
@@ -175,20 +197,22 @@ class GameSettingsFile(val file: File) {
         val VSYNC_MODES = listOf("off", "on", "adaptive")
 
         /**
-         * The game's FPS cap (Engine.MaxFps; 0 is none). 60 is the Balanced
-         * preset. With vsync on, 0 leaves pacing to vsync and Swappy alone,
+         * The game's FPS cap (Engine.MaxFps; 0 is none). The Balanced preset
+         * picks 120 or 60. With vsync on, 0 leaves pacing to vsync and Swappy alone,
          * without Godot's own limiter sleeping on top of it, which can miss a
          * vsync; with vsync off, 0 is uncapped. The game
          * applies 0 as is (NGame.InitializeGraphicsPreferences); its own
          * settings page, which lists 24 to 500, shows it as 60 until changed.
          */
-        val FPS_LIMITS = listOf(60, 0, 30)
+        val FPS_LIMITS = listOf(FPS_HIGH, FPS_STANDARD, 0, 30)
 
         /**
          * Fills in missing performance keys. [firstTime] also applies the
          * Balanced preset and turns the warmups on over whatever is there.
          * [FORCED_OFF] is applied every time. [combatCode] the combat code warmup ([KEY_COMBAT_CODE_WARMUP]),
-         * [vfxPool] the VFX pool scope ([KEY_VFX_POOL_SCOPE]).
+         * [vfxPool] the VFX pool scope ([KEY_VFX_POOL_SCOPE]),
+         * [lowLevel] the compat pack's optimized mode ([KEY_LOW_LEVEL]),
+         * [highRefresh] whether the screen goes past 60 Hz (the preset's FPS cap).
          * Returns whether anything changed.
          */
         fun ensurePerformanceDefaults(
@@ -196,6 +220,8 @@ class GameSettingsFile(val file: File) {
             firstTime: Boolean,
             combatCode: Boolean = true,
             vfxPool: Boolean = true,
+            lowLevel: Boolean = true,
+            highRefresh: Boolean = false,
         ): Boolean {
             var changed = false
             for ((key, value) in BASE_DEFAULTS) changed = putIfMissing(json, key, value) || changed
@@ -205,6 +231,7 @@ class GameSettingsFile(val file: File) {
             }
             if (firstTime) {
                 changed = putAll(json, BALANCED_PRESET) || changed
+                changed = putAll(json, mapOf(KEY_FPS_LIMIT to if (highRefresh) FPS_HIGH else FPS_STANDARD)) || changed
                 changed = putAll(json, WARMUPS_ON) || changed
                 if (renderSize(json) != BALANCED_RENDER_SIZE) {
                     putRenderSize(json, BALANCED_RENDER_SIZE.first, BALANCED_RENDER_SIZE.second)
@@ -223,10 +250,8 @@ class GameSettingsFile(val file: File) {
                 }
             }
             changed = putAll(json, FORCED_OFF) || changed
-            if (json.opt(KEY_COMBAT_CODE_WARMUP) != combatCode) {
-                json.put(KEY_COMBAT_CODE_WARMUP, combatCode)
-                changed = true
-            }
+            changed = putAll(json, combatCodeKeys(combatCode)) || changed
+            changed = putAll(json, mapOf(KEY_LOW_LEVEL to lowLevel)) || changed
 
             // The pool scope follows the launcher switch: all, or the release's own.
             val scope = if (vfxPool) VFX_POOL_ALL else VFX_POOL_STOCK
@@ -236,6 +261,10 @@ class GameSettingsFile(val file: File) {
             }
             return changed
         }
+
+        /** The combat code warmup under both its keys: before and with [KEY_LOW_LEVEL]. */
+        fun combatCodeKeys(on: Boolean): Map<String, Any> =
+            mapOf(KEY_COMBAT_CODE_WARMUP to on, KEY_OPTIMIZE_COMBAT_CODE to on)
 
         /**
          * The game's Early Access notice: Proceed sets this in memory, and

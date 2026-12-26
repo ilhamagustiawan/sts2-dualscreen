@@ -107,6 +107,8 @@
             <TextView style="@style/SettingsNote" android:text="@string/settings_warmups_subtitle" />
             <Switch android:id="@+id/sw_combat_code" style="@style/SettingsSwitch" android:text="@string/settings_combat_code" />
             <TextView style="@style/SettingsNote" android:text="@string/settings_combat_code_subtitle" />
+            <Switch android:id="@+id/sw_low_level" style="@style/SettingsSwitch" android:text="@string/settings_low_level" />
+            <TextView style="@style/SettingsNote" android:text="@string/settings_low_level_subtitle" />
             <Switch android:id="@+id/sw_vfx_pool" style="@style/SettingsSwitch" android:text="@string/settings_vfx_pool" />
             <TextView style="@style/SettingsNote" android:text="@string/settings_vfx_pool_subtitle" />
             <Switch android:id="@+id/sw_preload" style="@style/SettingsSwitch" android:text="@string/settings_preload" />

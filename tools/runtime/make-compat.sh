@@ -9,8 +9,9 @@
 # other target stays as released. Patches in compat-patches/
 # are applied on top of the commit, in name order.
 #
-#   COMPAT_REF     dir holding the user's own sts2.dll (e.g. adb pull of the
-#                  device depot's data_sts2_windows_x86_64). GodotSharp.dll and
+#   COMPAT_REF     dir holding the user's own sts2.dll and Steamworks.NET.dll
+#                  (e.g. adb pull of the device depot's
+#                  data_sts2_windows_x86_64). GodotSharp.dll and
 #                  0Harmony.dll are taken from it if present, else from the
 #                  runtime's dotnet_bcl (what the game loads on Android).
 #                  Saved under .cache/runtime/compat/game, the default after.
@@ -24,7 +25,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 COMPAT_REPO="https://github.com/ModinMobileSTS/sts2-android-compat.git"
-COMMIT="${COMPAT_COMMIT:-422f05916d973f25edb4b331adaf5a948f47a0cb}"
+COMMIT="${COMPAT_COMMIT:-0e0fe31d9c6921148444fd933a1447fbc2172e85}"
 CACHE="$ROOT/.cache/runtime/compat"
 SRC="$CACHE/src"
 ASSETS="$ROOT/launcher/app/src/main/assets"
@@ -32,7 +33,8 @@ PACK="$ASSETS/compat_packs/sts2-android-compat.zip"
 BCL="$ASSETS/dotnet_bcl"
 PATCHES="$ROOT/tools/runtime/compat-patches"
 GAME="$CACHE/game"
-DEPOT_DLL="/sdcard/Android/data/dev.sts2ds/files/depot/data_sts2_windows_x86_64/sts2.dll"
+DEPOT="/sdcard/Android/data/dev.sts2ds/files/depot/data_sts2_windows_x86_64"
+GAME_DLLS=(sts2.dll Steamworks.NET.dll)
 DOTNET="${DOTNET:-$(command -v dotnet 2>/dev/null || echo "$HOME/.dotnet/dotnet")}"
 
 die() { echo "make-compat: $*" >&2; exit 1; }
@@ -41,14 +43,16 @@ need git; need python3; need zip; need sha256sum
 [[ -x "$DOTNET" ]] || die "no dotnet at $DOTNET"
 [[ -f "$PACK" ]] || die "no bundled pack at $PACK (run make runtime)"
 
-# The game's own sts2.dll: COMPAT_REF once, then the saved copy. -------------
+# The game's own DLLs: COMPAT_REF once, then the saved copy. -----------------
 COMPAT_REF="${COMPAT_REF:-$GAME}"
-[[ -f "$COMPAT_REF/sts2.dll" ]] || die "no sts2.dll in $COMPAT_REF.
-  Pull it from the device once: mkdir -p g && adb pull $DEPOT_DLL g/
+for dll in "${GAME_DLLS[@]}"; do
+  [[ -f "$COMPAT_REF/$dll" ]] || die "no $dll in $COMPAT_REF.
+  Pull it from the device once: mkdir -p g && adb pull $DEPOT/$dll g/
   then: make compat COMPAT_REF=g"
+done
 if [[ "$(cd "$COMPAT_REF" && pwd -P)" != "$(mkdir -p "$GAME" && cd "$GAME" && pwd -P)" ]]; then
   rm -f "$GAME"/*.dll
-  for dll in sts2.dll GodotSharp.dll 0Harmony.dll; do
+  for dll in "${GAME_DLLS[@]}" GodotSharp.dll 0Harmony.dll; do
     [[ -f "$COMPAT_REF/$dll" ]] && cp "$COMPAT_REF/$dll" "$GAME/"
   done
   COMPAT_REF="$GAME"
@@ -98,7 +102,7 @@ echo "Building compat $TARGET ($FLAVOR) at $BUILD_ID for sts2.dll ${DLL_SHA:0:12
 # 3. Reference dir: the game's sts2.dll, the runtime's Godot/Harmony -----------
 REF="$CACHE/ref-$TARGET"
 rm -rf "$REF" && mkdir -p "$REF"
-cp "$COMPAT_REF/sts2.dll" "$REF/"
+for dll in "${GAME_DLLS[@]}"; do cp "$COMPAT_REF/$dll" "$REF/"; done
 for dll in GodotSharp.dll 0Harmony.dll; do
   if [[ -f "$COMPAT_REF/$dll" ]]; then cp "$COMPAT_REF/$dll" "$REF/"; else cp "$BCL/$dll" "$REF/"; fi
 done

@@ -79,6 +79,8 @@ class AotToolchain(context: Context) {
             .directory(dir)
             .redirectErrorStream(true)
             .redirectOutput(log)
+            // The game's collector setting; the compiler runs Mono too.
+            .also { it.environment().remove(MonoGc.ENV) }
             .also { it.environment().putAll(env) }
             .start()
         val code = try {

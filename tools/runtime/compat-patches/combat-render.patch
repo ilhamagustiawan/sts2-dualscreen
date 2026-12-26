@@ -1,5 +1,18 @@
+diff --git a/STS2AndroidPortCompat/Patches/LifecycleAndPerformancePatches.cs b/STS2AndroidPortCompat/Patches/LifecycleAndPerformancePatches.cs
+index df32bd5..4798a77 100644
+--- a/STS2AndroidPortCompat/Patches/LifecycleAndPerformancePatches.cs
++++ b/STS2AndroidPortCompat/Patches/LifecycleAndPerformancePatches.cs
+@@ -263,7 +263,7 @@ public static class LifecycleAndPerformancePatches
+             var vfxMode = GetVfxWarmupMode();
+             if (!string.Equals(vfxMode, "off", StringComparison.OrdinalIgnoreCase))
+                 await AndroidStartupLoadingScreen.WarmupCriticalScenesAsync(loadingScreen, vfxMode, IsVfxTreeWarmupEnabled(), GetVfxTreeWarmupFrames(), IsVfxWarmupRetainCacheEnabled(), GetVfxTreeWarmupScope());
+-            if (RenderWarmupPatches.IsEnabled)
++            if (RenderWarmupPatches.StartupEnabled)
+                 await RenderWarmupPatches.RunStartupAsync(owner ?? loadingScreen);
+             if (IsGameplayAssetPreloadEnabled() || IsLearnedWarmListEnabled())
+                 await RunGameplayWarmCachePreloadAsync(loadingScreen);
 diff --git a/STS2AndroidPortCompat/Patches/RenderReplicaWarmup.cs b/STS2AndroidPortCompat/Patches/RenderReplicaWarmup.cs
-index 6536c30..614aa04 100644
+index 0e38b26..4f7c6df 100644
 --- a/STS2AndroidPortCompat/Patches/RenderReplicaWarmup.cs
 +++ b/STS2AndroidPortCompat/Patches/RenderReplicaWarmup.cs
 @@ -10,6 +10,13 @@ namespace STS2Mobile.Patches;
@@ -16,24 +29,44 @@ index 6536c30..614aa04 100644
      private static readonly Dictionary<ulong, Resource> PinnedResources = new();
      private static readonly HashSet<DrawKey> Submitted = new();
      private static Texture2D _white;
-@@ -477,7 +484,7 @@ internal sealed class RenderReplicaWarmup : IDisposable
-
+@@ -678,7 +685,7 @@ internal sealed class RenderReplicaWarmup : IDisposable
+ 
      internal void LogSummary(string scope)
      {
 -        PatchHelper.Log($"Render replica warmup: scope={scope} submitted={Drawn} reused={Reused} skipped={Skipped} failed={Failed} scripted_static_only={Scripted} peak_batch={PeakBatch} post_draws={PostDraws} pinned_resources={PinnedResourceCount}; submission is not GPU completion or disk-cache proof.");
 +        PatchHelper.Log($"Render replica warmup: scope={scope} elapsed_ms={Time.GetTicksMsec() - _started} pipeline_delta={PipelineCount() - _pipelinesBefore} submitted={Drawn} reused={Reused} skipped={Skipped} failed={Failed} scripted_static_only={Scripted} peak_batch={PeakBatch} post_draws={PostDraws} pinned_resources={PinnedResourceCount}; submission is not GPU completion or disk-cache proof.");
      }
-
+ 
      private static bool Valid(GodotObject value) => value != null && GodotObject.IsInstanceValid(value);
 diff --git a/STS2AndroidPortCompat/Patches/RenderWarmupPatches.cs b/STS2AndroidPortCompat/Patches/RenderWarmupPatches.cs
-index 3cecb8d..06d306b 100644
+index 09c6e5b..de2b77e 100644
 --- a/STS2AndroidPortCompat/Patches/RenderWarmupPatches.cs
 +++ b/STS2AndroidPortCompat/Patches/RenderWarmupPatches.cs
-@@ -25,7 +25,13 @@ internal static class RenderWarmupPatches
+@@ -16,21 +16,39 @@ internal static class RenderWarmupPatches
+     internal static bool IsEnabled => PreloadPolicy.LegacyEnabled
+         && AndroidSettingsBridge.GetBool("preload_render_warmup_enabled", false);
+ 
++    // The startup pass also runs in optimized mode: Vulkan compiles a pipeline
++    // on its first draw, which the GLES warmup does not cover. Rooms then use
++    // RoomVisualWarmup instead of RunCombatAsync.
++    internal static bool StartupEnabled => PreloadPolicy.Enabled
++        && AndroidSettingsBridge.GetBool("preload_render_warmup_enabled", false);
++
++    private static readonly string[] AttackNames = { "card", "attack", "impact", "hit_", "projectile" };
++
+     internal static async Task RunStartupAsync(Node owner)
+     {
+         await Gate.WaitAsync();
+         try
+         {
+-            if (!IsEnabled || !Alive(owner))
++            if (!StartupEnabled || !Alive(owner))
                  return;
              ulong started = Time.GetTicksMsec();
-             using var warmup = new RenderReplicaWarmup(owner, isActive: () => IsEnabled);
+-            using var warmup = new RenderReplicaWarmup(owner, isActive: () => IsEnabled);
 -            var paths = new SortedSet<string>(AndroidStartupLoadingScreen.GetWarmupScenePathsForMode("full"), StringComparer.Ordinal);
+-            CollectResources("res://scenes/vfx", paths, scenesOnly: true);
++            using var warmup = new RenderReplicaWarmup(owner, isActive: () => StartupEnabled);
 +            // Focus the loading pass on shared attack effects and card presentation.
 +            // Scan room-specific visuals separately when their actual materials exist.
 +            var paths = new SortedSet<string>(AndroidStartupLoadingScreen.GetWarmupScenePathsForMode("hot"), StringComparer.Ordinal)
@@ -41,10 +74,20 @@ index 3cecb8d..06d306b 100644
 +                "res://scenes/cards/holders/hand_card_holder.tscn",
 +                "res://scenes/cards/holders/selected_hand_card_holder.tscn",
 +            };
-             CollectScenes("res://scenes/vfx", paths);
++            var effects = new HashSet<string>(StringComparer.Ordinal);
++            CollectResources("res://scenes/vfx", effects, scenesOnly: true);
++            foreach (string effect in effects)
++                if (Array.Exists(AttackNames, name => effect.Contains(name, StringComparison.OrdinalIgnoreCase)))
++                    paths.Add(effect);
              int loaded = 0, failed = 0, missing = 0;
              foreach (string path in paths)
-@@ -68,11 +74,7 @@ internal static class RenderWarmupPatches
+             {
+-                if (!IsEnabled || !Alive(owner))
++                if (!StartupEnabled || !Alive(owner))
+                     break;
+                 Node source = null;
+                 try
+@@ -68,11 +86,7 @@ internal static class RenderWarmupPatches
                      await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
                  }
              }
@@ -57,20 +100,3 @@ index 3cecb8d..06d306b 100644
              PatchHelper.Log($"Render replica scenes: discovered={paths.Count} loaded={loaded} missing={missing} failed={failed} elapsed_ms={Time.GetTicksMsec() - started}; runtime-generated visuals/animation states are not certified.");
          }
          finally
-@@ -112,7 +114,15 @@ internal static class RenderWarmupPatches
-         {
-             string logical = file.EndsWith(".remap", StringComparison.OrdinalIgnoreCase) ? file[..^6] : file;
-             if (logical.EndsWith(".tscn", StringComparison.OrdinalIgnoreCase) || logical.EndsWith(".scn", StringComparison.OrdinalIgnoreCase))
--                scenes.Add(path + "/" + logical);
-+            {
-+                string scene = path + "/" + logical;
-+                if (scene.Contains("card", StringComparison.OrdinalIgnoreCase)
-+                    || scene.Contains("attack", StringComparison.OrdinalIgnoreCase)
-+                    || scene.Contains("impact", StringComparison.OrdinalIgnoreCase)
-+                    || scene.Contains("hit_", StringComparison.OrdinalIgnoreCase)
-+                    || scene.Contains("projectile", StringComparison.OrdinalIgnoreCase))
-+                    scenes.Add(scene);
-+            }
-         }
-         foreach (string child in directory.GetDirectories())
-             if (!child.StartsWith(".", StringComparison.Ordinal))

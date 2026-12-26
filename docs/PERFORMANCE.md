@@ -1,6 +1,6 @@
 # Performance
 
-The top screen should hold 60 FPS through a busy fight. This page lists what
+The top screen should hold at least 60 FPS through a busy fight. This page lists what
 costs frames, what the app does about each cost, the settings behind it and
 how to measure.
 
@@ -51,13 +51,35 @@ how to measure.
   assembly to native code on the device, so Mono loads most methods instead
   of JIT-compiling them on first use ([NATIVE.md](NATIVE.md)). Main menu in
   8.3 s instead of 10.3 s on the Thor.
+- **Source-built Godot and Mono.** `make apk` builds both with
+  Sts2MobileLauncher's engine patches (`make engine`). Godot skips C#
+  callbacks a node doesn't define and does less work per canvas item, node and
+  particle; Mono spreads garbage collection over loading screens and compiles
+  code ahead on other threads. The gain is not yet measured on the Thor.
+- **Low-level optimizations.** Sts2MobileLauncher's default set, in compat
+  packs that know `android_low_level_optimization_enabled` (the one
+  `make apk` builds; the release's own targets ignore it). The pack then
+  ignores most `preload_*` keys and always caches the shared, menu and
+  combat effect assets at startup, warms each room's visuals inside its
+  transition, compiles a learned list of code, and takes shorter paths for
+  cards, hand, text, orbs and saves. Parts have keys of their own
+  (`android_optimization_*_enabled`); the GLES one compiles shader
+  programs early with OpenGL and does nothing on Vulkan.
+  Off restores the older preload described below.
+- **Shared assets loaded by the pack.** Newer packs load the game's Common
+  set on the game thread, not in the game's threaded session. The boot cover
+  counts that pass, and the debug sounds are still left for later.
+- **Idle cap left out.** Newer packs drop an idle main menu or map to 24 FPS.
+  Lower-screen touches and the preload under the boot cover don't count as
+  activity there, so the cap is not started (`DsIdlePacing`).
 - **Combat code warmup.** The compat pack JIT-compiles the combat code while
   the game loads (`preload_combat_code_enabled` in `settings.save`).
 - **Card and attack pipelines.** With **Pre-warm combat effects** enabled,
   the launcher requests shader resource loading and render replicas. The
-  patched v0.114.0 pack draws copies of card holders, common attacks and
+  rebuilt pack draws copies of card holders, common attacks and
   matching card, hit, impact and projectile effects under the startup
-  cover. At combat entry it scans mounted visuals for additional draw
+  cover, low-level optimizations or not. With those off, it also scans
+  mounted visuals at combat entry for additional draw
   combinations. Batches of up to six replicas are drawn over two frames.
   The original detached scenes never enter the tree. Dynamic states that
   only exist during actual play can still trigger first-use compilation.
@@ -65,7 +87,7 @@ how to measure.
   `startup-cards-and-attacks` and `combat-mounted-visuals` with first-turn
   hitch logs. `pipeline_delta` counts engine-wide compiles during the pass.
   A submitted draw alone cannot establish GPU completion or cache residency.
-- **Room warmups.** As each room loads, its VFX are played once out of sight
+- **Room warmups.** With low-level optimizations off, as each room loads, its VFX are played once out of sight
   (the compat pack's preload options). Its animation and hit-effect warmups
   are forced off: fights still crashed with them on. That they were the
   cause is unproven; fights crashed with them off too (see below).
@@ -100,9 +122,14 @@ how to measure.
   the Thor. The same connections are cut from signal names read once per
   node type, asking only signals that have connections
   (`fast_pool_signals`).
-- **Garbage collection as upstream.** Mono runs with its own collector
-  settings and finalizer thread: no nursery size, no forced collection
-  between rooms, no finalizer redirect. Each was tried here and dropped;
+- **Garbage collection as upstream.** With low-level optimizations on and
+  four cores or more, Mono starts with Sts2MobileLauncher's
+  `MONO_GC_PARAMS` (`major=marksweep-conc-par,minor=simple-par`): both
+  collections are shared out over worker threads. AOT images work with it:
+  their write barriers always mark cards, as a concurrent collector needs.
+  Otherwise its own finalizer thread and defaults: no nursery size, no
+  finalizer redirect. The compat pack may still collect between rooms.
+  Each was tried here and dropped;
   the destroyed-mutex abort after a map pick (`FORTIFY:
   pthread_mutex_lock called on a destroyed mutex`, then `Unreferenced
   static string` lines) was still seen with them on. Both are symptoms of
@@ -114,10 +141,11 @@ how to measure.
   swapped material are pointed at the copy (`DsCompatMaterials`).
 - **CPU boost hint.** On Android 13+, each frame's work time is reported to
   Android's performance hint API (ADPF) against a one-frame target.
-- **Pacing.** The top screen is locked to 60 Hz by default, vsync is off and
-  the game's 60 FPS limit sets the pace; vsync, the FPS limit and the Swappy
-  frame pacing mode are settings. With vsync off, keep the limit: None is
-  uncapped.
+- **Pacing.** As in Sts2MobileLauncher, the default on a screen faster than
+  60 Hz is its highest rate with a 120 FPS limit, elsewhere 60 Hz with 60.
+  Vsync is off and the game's FPS limit sets the pace; vsync, the FPS limit
+  and the Swappy frame pacing mode are settings. With vsync off, keep the
+  limit: None is uncapped.
 
 ## Settings
 
@@ -139,10 +167,11 @@ or the game's `settings.save`.
 | Keep compiled shaders | `override.cfg` | on |
 | Frame pacing | `override.cfg` | steady |
 | VSync | `vsync` (`settings.save`) | off |
-| FPS limit | `fps_limit` (`settings.save`) | 60 |
-| Top screen refresh rate | — | 60 Hz |
-| Pre-compile combat code | `preload_combat_code_enabled` | on |
-| Pre-warm combat effects | compat pack preload keys | on |
+| FPS limit | `fps_limit` (`settings.save`) | 120 on a fast screen, else 60 |
+| Top screen refresh rate | — | highest on a fast screen, else 60 Hz |
+| Pre-compile combat code | `preload_combat_code_enabled`, `android_optimization_combat_code_enabled` | on |
+| Low-level optimizations | `android_low_level_optimization_enabled` (`settings.save`), `MONO_GC_PARAMS` | on |
+| Pre-warm combat effects | compat pack preload keys, `android_optimization_vfx_enabled` | on |
 | Pool combat effects | `preload_vfx_pool_scope` (`settings.save`) | on (`all`) |
 | Use OpenGL instead of Vulkan | `--rendering-method` | off |
 
