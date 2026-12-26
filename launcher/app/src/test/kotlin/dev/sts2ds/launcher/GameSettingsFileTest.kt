@@ -47,6 +47,17 @@ class GameSettingsFileTest {
     }
 
     @Test
+    fun helpTipsShowImmediatelyUntilChosenOtherwise() {
+        val json = playerSettings()
+        GameSettingsFile.ensurePerformanceDefaults(json, firstTime = false)
+        assertEquals("immediate", json.optString("mobile_tooltip_mode"))
+
+        json.put("mobile_tooltip_mode", "hidden")
+        assertFalse(GameSettingsFile.ensurePerformanceDefaults(json, firstTime = false))
+        assertEquals("hidden", json.getString("mobile_tooltip_mode"))
+    }
+
+    @Test
     fun firstTimeAppliesBalancedPresetAndWarmups() {
         val json = playerSettings()
             .put("fps_limit", 120)

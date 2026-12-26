@@ -128,6 +128,13 @@ class GameSettingsFile(val file: File) {
         const val KEY_OPTIMIZE_COMBAT_CODE = "android_optimization_combat_code_enabled"
         const val KEY_OPTIMIZE_VFX = "android_optimization_vfx_enabled"
 
+        /**
+         * When the compat pack shows help tips: "immediate", "long_press" or
+         * "hidden". Applies to the controller too, which it counts as touch.
+         */
+        private const val KEY_TOOLTIPS = "mobile_tooltip_mode"
+        private const val TOOLTIPS_IMMEDIATE = "immediate"
+
         /** Always present; filled in only where missing so in-game changes stay. */
         private val BASE_DEFAULTS: Map<String, Any> = linkedMapOf(
             KEY_PRELOAD to true,
@@ -144,6 +151,7 @@ class GameSettingsFile(val file: File) {
             "android_optimization_gles_enabled" to true,
             "android_optimization_learning_enabled" to true,
             KEY_OVERLAY to false,
+            KEY_TOOLTIPS to TOOLTIPS_IMMEDIATE,
         )
 
         /**
