@@ -51,6 +51,10 @@ object GamePrep {
     /** The game's x64 DLLs, which CoreCLR needs marked ARM64. */
     private val X64_IMAGES = setOf("sts2.dll", "Steamworks.NET.dll")
 
+    /** Hashes kept by [cachedSha]. */
+    private const val DLL_SHA_KEY = "dll_sha"
+    private const val PCK_SHA_KEY = "pck_sha"
+
     /** Names of the game files staged in publish last time. */
     private const val GAME_FILES_KEY = "game_files"
 
@@ -134,7 +138,7 @@ object GamePrep {
         }
 
         progress("Choosing compatibility pack…")
-        val dllSha = gameDllSha(state, gameDll, force)
+        val dllSha = cachedSha(state, DLL_SHA_KEY, gameDll, force)
         clearBuildCaches(files, state, "$dllSha:${state.getString("pck_stamp", "")}")
         val compatStamp = "${apkStamp(context)}:$dllSha:$version"
         val cachedCompat = if (force) null else cachedCompat(context, state, compatStamp)
@@ -199,6 +203,14 @@ object GamePrep {
         if (!LaunchFiles.stagedFilesPresent(publish, bundledNames + runtime.compatDll + "sts2.dll") ||
             !LaunchFiles.stagedFilesPresent(publish, gameNames + "sts2.dll", allowEmpty = true)) {
             throw NotReady("Required runtime files are missing or empty after preparation. Reinstall the app or download the game again.")
+        }
+
+        progress("Identifying game files…")
+        try {
+            val pckSha = cachedSha(state, PCK_SHA_KEY, pck, force)
+            PayloadManifest.write(gameDir, PayloadManifest.render(version, dllSha, pckSha))
+        } catch (e: IOException) {
+            LauncherLog.warn("No game manifest, so shaders are prepared on every launch: ${e.message}")
         }
 
         progress("Writing launch context…")
@@ -308,16 +320,18 @@ object GamePrep {
     // ── compat pack selection ──────────────────────────────────────────────
 
     /**
-     * sts2.dll's SHA-256, cached by path, size and time: hashing it on every
-     * launch, twice, holds up the engine's start. Stamps are written with
-     * commit(): the game's process reads them a second later.
+     * A game file's SHA-256, cached under [key] by path, size and time: hashing
+     * sts2.dll, let alone the 2 GB PCK, on every launch, twice, holds up the
+     * engine's start. Stamps are written with commit(): the game's process
+     * reads them a second later.
      */
-    private fun gameDllSha(state: SharedPreferences, dll: File, force: Boolean): String {
-        val stamp = "${dll.absolutePath}:${dll.length()}:${dll.lastModified()}"
-        val cached = state.getString("dll_sha", null)
-        if (!force && cached != null && state.getString("dll_sha_stamp", "") == stamp) return cached
-        val sha = sha256(dll)
-        state.edit().putString("dll_sha_stamp", stamp).putString("dll_sha", sha).commit()
+    private fun cachedSha(state: SharedPreferences, key: String, file: File, force: Boolean): String {
+        val stamp = "${file.absolutePath}:${file.length()}:${file.lastModified()}"
+        val stampKey = "${key}_stamp"
+        val cached = state.getString(key, null)
+        if (!force && cached != null && state.getString(stampKey, "") == stamp) return cached
+        val sha = sha256(file)
+        state.edit().putString(stampKey, stamp).putString(key, sha).commit()
         return sha
     }
 

@@ -91,9 +91,10 @@ how to measure.
   Sts2MobileLauncher. On the first launch, and after a change of game, pack
   or driver, the pack compiles the shaders of the game's scenes and
   materials under the boot cover ("Preparing shaders") and caches them;
-  later launches skip the pass. Rooms prepare what they add, and shaders
-  that were missed are learned for the next launch. It needs the
-  source-built engine. In the game log, look for `GLES precompile`.
+  later launches skip the pass. It knows the game by the
+  `.payload_manifest.json` the launcher writes next to it. Rooms prepare
+  what they add, and shaders that were missed are learned for the next
+  launch. It needs the source-built engine. In the game log, look for `GLES precompile`.
   Vulkan has no such pass: effects compile as they first appear. The
   pack's experimental render warmup (`preload_render_warmup_enabled`) is
   forced off, as it is off there.
