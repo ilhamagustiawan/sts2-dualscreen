@@ -24,7 +24,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 COMPAT_REPO="https://github.com/ModinMobileSTS/sts2-android-compat.git"
-COMMIT="${COMPAT_COMMIT:-af54528a1c6d4bcb828f75e3eb2f43da3f597415}"
+COMMIT="${COMPAT_COMMIT:-422f05916d973f25edb4b331adaf5a948f47a0cb}"
 CACHE="$ROOT/.cache/runtime/compat"
 SRC="$CACHE/src"
 ASSETS="$ROOT/launcher/app/src/main/assets"
@@ -64,7 +64,7 @@ fi
 git -C "$SRC" checkout -q --force "$COMMIT"
 git -C "$SRC" clean -qfdx
 
-# Local patches over the commit, e.g. vfx-pool.patch: af54528a1c6d+vfx-pool.
+# Local patches over the commit, e.g. vfx-pool.patch: 422f05916d97+vfx-pool.
 BUILD_ID="${COMMIT:0:12}"
 for patch in "$PATCHES"/*.patch; do
   [[ -f "$patch" ]] || continue
