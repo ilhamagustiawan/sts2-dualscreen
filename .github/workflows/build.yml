@@ -2,7 +2,7 @@
 # Releases come from scripts/release.sh.
 #
 # CI has no sts2.dll (a game file), so it ships the released compat pack
-# (COMPAT=release), without the VFX pool patch.
+# (COMPAT=release), without our patches.
 #
 # Release signing key, as repository secrets:
 #   KEYSTORE_BASE64     base64 of the keystore file

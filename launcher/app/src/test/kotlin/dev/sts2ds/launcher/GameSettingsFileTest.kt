@@ -152,23 +152,6 @@ class GameSettingsFileTest {
     }
 
     @Test
-    fun vfxPoolIsOnByDefault() {
-        val json = playerSettings()
-        GameSettingsFile.ensurePerformanceDefaults(json, firstTime = false)
-        assertEquals(GameSettingsFile.VFX_POOL_ALL, json.getString(GameSettingsFile.KEY_VFX_POOL_SCOPE))
-    }
-
-    @Test
-    fun vfxPoolFollowsTheLauncherSwitch() {
-        val json = playerSettings()
-        GameSettingsFile.ensurePerformanceDefaults(json, firstTime = true, vfxPool = false)
-        assertEquals(GameSettingsFile.VFX_POOL_STOCK, json.getString(GameSettingsFile.KEY_VFX_POOL_SCOPE))
-        assertFalse(GameSettingsFile.ensurePerformanceDefaults(json, firstTime = false, vfxPool = false))
-        assertTrue(GameSettingsFile.ensurePerformanceDefaults(json, firstTime = false, vfxPool = true))
-        assertEquals(GameSettingsFile.VFX_POOL_ALL, json.getString(GameSettingsFile.KEY_VFX_POOL_SCOPE))
-    }
-
-    @Test
     fun lowLevelOptimizationsAreOnByDefault() {
         val json = playerSettings()
         GameSettingsFile.ensurePerformanceDefaults(json, firstTime = false)

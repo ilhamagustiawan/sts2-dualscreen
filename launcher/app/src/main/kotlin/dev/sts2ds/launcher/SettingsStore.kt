@@ -129,16 +129,6 @@ class SettingsStore(context: Context) {
         set(value) { prefs.edit().putBoolean(KEY_LOW_LEVEL, value).apply() }
 
     /**
-     * Have the compat pack reuse combat effects per room instead of
-     * instantiating each card play's (GameSettingsFile.KEY_VFX_POOL_SCOPE).
-     * On by default; off pools only the release's few families. Written into
-     * settings.save every launch.
-     */
-    var vfxPool: Boolean
-        get() = prefs.getBoolean(KEY_VFX_POOL, true)
-        set(value) { prefs.edit().putBoolean(KEY_VFX_POOL, value).apply() }
-
-    /**
      * Tell Android how long each game frame's work takes against a one-frame
      * target (ADPF, Android 13+), so CPU clocks rise as a burst of work
      * starts. On by default; does nothing on devices without it.
@@ -232,7 +222,6 @@ class SettingsStore(context: Context) {
         private const val KEY_REFRESH_RATE = "refresh_rate"
         private const val KEY_PERF_DEFAULTS = "perf_defaults_v5"
         private const val KEY_COMBAT_CODE_WARMUP = "combat_code_warmup"
-        private const val KEY_VFX_POOL = "vfx_pool"
         private const val KEY_LOW_LEVEL = "low_level_optimization"
         private const val KEY_PERF_HINT = "perf_hint"
         private const val KEY_AOT = "aot"

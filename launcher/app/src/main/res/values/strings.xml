@@ -122,8 +122,6 @@
     <string name="settings_aot_subtitle">Prepares game code on this device to reduce first-use stutters. A full build takes about half a minute on the Thor. Later launches reuse the prepared files.</string>
     <string name="launcher_status_aot">Preparing game code · %1$d of %2$d files · %3$s elapsed</string>
     <string name="launcher_starting_game">Starting the game…</string>
-    <string name="settings_vfx_pool">Pool combat effects</string>
-    <string name="settings_vfx_pool_subtitle">Reuses card and hit effects within a room instead of building each one anew, which removes the stutter as cards are played. Off: only a few effects are reused. Needs the rebuilt compat pack; applies on the next launch.</string>
     <string name="settings_combat_code_subtitle">While the game loads, compiles the code for attacks, damage and effects ahead of time, so the first card of a fight does not stutter. Code only: no animations are played.</string>
     <string name="settings_low_level">Low-level optimizations</string>
     <string name="settings_low_level_subtitle">Sts2MobileLauncher\'s defaults: always keeps shared assets and effects loaded, prepares each room as it opens, speeds up cards and text, and collects garbage on several cores. Needs a recent compat pack for all but the last.</string>

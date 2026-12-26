@@ -3,7 +3,7 @@
 #   make setup     install the toolchain (Homebrew + Android SDK + .NET 9)
 #   make runtime   take the engine runtime from the Sts2MobileLauncher release APK
 #   make compat    rebuild the game's compat pack target from source, with the
-#                  pool patches (COMPAT_REF=<dir with sts2.dll> once; saved)
+#                  local patches (COMPAT_REF=<dir with sts2.dll> once; saved)
 #   make engine    build Godot and Mono from source with Sts2MobileLauncher's
 #                  performance patches, in place of the prebuilt pair
 #   make managed   build the entry shim and the dual-screen layer (C#)

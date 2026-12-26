@@ -252,7 +252,7 @@ object GamePrep {
                 )
                 if (refresh != settings.refreshRate) settings.refreshRate = refresh
                 var changed = GameSettingsFile.ensurePerformanceDefaults(
-                    json, firstTime, settings.combatCodeWarmup, settings.vfxPool, settings.lowLevel, highRefresh,
+                    json, firstTime, settings.combatCodeWarmup, settings.lowLevel, highRefresh,
                 )
                 changed = GameSettingsFile.markDisclaimerSeen(json) || changed
                 val high = refresh == SettingsStore.REFRESH_HIGH
@@ -269,7 +269,7 @@ object GamePrep {
                         "vsync ${json.opt(GameSettingsFile.KEY_VSYNC)}, fps_limit ${json.opt(GameSettingsFile.KEY_FPS_LIMIT)}, " +
                         "skip_intro ${json.opt(GameSettingsFile.KEY_SKIP_INTRO)}, warmups ${GameSettingsFile.warmupsEnabled(json)}, " +
                         "shader ${json.opt(GameSettingsFile.KEY_SHADER_MODE)}, replicas ${json.opt(GameSettingsFile.KEY_RENDER_WARMUP)}, " +
-                        "combat_code ${settings.combatCodeWarmup}, vfx_pool ${settings.vfxPool}, " +
+                        "combat_code ${settings.combatCodeWarmup}, " +
                         "low_level ${settings.lowLevel}, gc ${Os.getenv(MonoGc.ENV) ?: "default"}" +
                         if (firstTime) " (defaults applied)" else ""
                 )

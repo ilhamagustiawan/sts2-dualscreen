@@ -143,11 +143,6 @@ class SettingsActivity : Activity() {
             settings.lowLevel = on
             edit("low-level optimizations → $on") { it.put(GameSettingsFile.KEY_LOW_LEVEL, on) }
         }
-        bind(R.id.sw_vfx_pool, settings.vfxPool) { on ->
-            settings.vfxPool = on
-            val scope = if (on) GameSettingsFile.VFX_POOL_ALL else GameSettingsFile.VFX_POOL_STOCK
-            edit("vfx pool → $scope") { it.put(GameSettingsFile.KEY_VFX_POOL_SCOPE, scope) }
-        }
         bind(R.id.sw_preload, settingsJson.optBoolean(GameSettingsFile.KEY_PRELOAD, true)) { on ->
             edit("preload → $on") { it.put(GameSettingsFile.KEY_PRELOAD, on) }
         }

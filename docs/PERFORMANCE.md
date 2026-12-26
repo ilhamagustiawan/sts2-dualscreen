@@ -102,11 +102,9 @@ how to measure.
 - **Pipeline cache saved often.** `override.cfg` next to the game sets
   `rendering_device/pipeline_cache/save_chunk_size_mb=0.25`, since Android
   seldom gives the engine the clean exit that otherwise saves it.
-- **VFX pool.** Some 60 combat effect families are reused within a room
-  instead of instantiated per card play (`preload_vfx_pool_scope`, `all`).
-  `make apk` builds it into the game version's compat target from
-  `tools/runtime/compat-patches/vfx-pool.patch` over the pinned compat commit
-  (`COMPAT=release` skips it); card-moving families stay unpooled.
+- **VFX pool.** The compat pack reuses five effects within a combat room
+  instead of building each anew: damage numbers, hit sparks, shivs, big
+  slashes and fire bursts. It has no setting.
 - **Upload warmup.** Before the first preload session, one thread per core
   uploads a small texture at the same moment while the main thread waits
   (`upload_warmup`). That grows the renderer's pool of texture upload workers
@@ -175,7 +173,6 @@ or the game's `settings.save`.
 | Pre-compile combat code | `preload_combat_code_enabled`, `android_optimization_combat_code_enabled` | on |
 | Low-level optimizations | `android_low_level_optimization_enabled` (`settings.save`), `MONO_GC_PARAMS` | on |
 | Pre-warm combat effects | compat pack preload keys, `android_optimization_vfx_enabled` | on |
-| Pool combat effects | `preload_vfx_pool_scope` (`settings.save`) | on (`all`) |
 | Use OpenGL instead of Vulkan | `--rendering-method` | off |
 
 ### Overrides

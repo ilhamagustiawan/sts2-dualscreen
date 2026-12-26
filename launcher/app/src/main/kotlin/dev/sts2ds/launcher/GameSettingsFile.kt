@@ -99,17 +99,6 @@ class GameSettingsFile(val file: File) {
         const val KEY_COMBAT_CODE_WARMUP = "preload_combat_code_enabled"
 
         /**
-         * The compat pack's combat VFX pool: [VFX_POOL_ALL] reuses some 60
-         * effect families per room instead of instantiating each card play's
-         * effects, [VFX_POOL_STOCK] pools only the release's few. Read by
-         * tools/runtime/compat-patches/vfx-pool.patch; other packs ignore it.
-         * Set from the launcher's switch every launch.
-         */
-        const val KEY_VFX_POOL_SCOPE = "preload_vfx_pool_scope"
-        const val VFX_POOL_ALL = "all"
-        const val VFX_POOL_STOCK = "stock"
-
-        /**
          * Sts2MobileLauncher's "low-level optimization", on there by default.
          * Compat packs that know it swap most preload keys below for a fixed
          * set: shared assets and combat effects cached at startup, each
@@ -210,7 +199,6 @@ class GameSettingsFile(val file: File) {
          * Fills in missing performance keys. [firstTime] also applies the
          * Balanced preset and turns the warmups on over whatever is there.
          * [FORCED_OFF] is applied every time. [combatCode] the combat code warmup ([KEY_COMBAT_CODE_WARMUP]),
-         * [vfxPool] the VFX pool scope ([KEY_VFX_POOL_SCOPE]),
          * [lowLevel] the compat pack's optimized mode ([KEY_LOW_LEVEL]),
          * [highRefresh] whether the screen goes past 60 Hz (the preset's FPS cap).
          * Returns whether anything changed.
@@ -219,7 +207,6 @@ class GameSettingsFile(val file: File) {
             json: JSONObject,
             firstTime: Boolean,
             combatCode: Boolean = true,
-            vfxPool: Boolean = true,
             lowLevel: Boolean = true,
             highRefresh: Boolean = false,
         ): Boolean {
@@ -252,13 +239,6 @@ class GameSettingsFile(val file: File) {
             changed = putAll(json, FORCED_OFF) || changed
             changed = putAll(json, combatCodeKeys(combatCode)) || changed
             changed = putAll(json, mapOf(KEY_LOW_LEVEL to lowLevel)) || changed
-
-            // The pool scope follows the launcher switch: all, or the release's own.
-            val scope = if (vfxPool) VFX_POOL_ALL else VFX_POOL_STOCK
-            if (json.opt(KEY_VFX_POOL_SCOPE) != scope) {
-                json.put(KEY_VFX_POOL_SCOPE, scope)
-                changed = true
-            }
             return changed
         }
 

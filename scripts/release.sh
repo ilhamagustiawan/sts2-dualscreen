@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Publishes a GitHub release from this machine, with the VFX-pool compat pack
+# Publishes a GitHub release from this machine, with the patched compat pack
 # CI can't build (it has no sts2.dll):
 #
 #   1. sets sts2ds.version to VERSION and commits it, if it differs

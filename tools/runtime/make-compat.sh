@@ -68,7 +68,7 @@ fi
 git -C "$SRC" checkout -q --force "$COMMIT"
 git -C "$SRC" clean -qfdx
 
-# Local patches over the commit, e.g. vfx-pool.patch: 422f05916d97+vfx-pool.
+# Local patches over the commit, e.g. vsync-default.patch: 0e0fe31d9c69+vsync-default.
 BUILD_ID="${COMMIT:0:12}"
 for patch in "$PATCHES"/*.patch; do
   [[ -f "$patch" ]] || continue
