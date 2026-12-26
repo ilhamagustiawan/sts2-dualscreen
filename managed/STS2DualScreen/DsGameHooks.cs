@@ -56,6 +56,9 @@ internal static class DsGameHooks
     private const string CardRewardScreenType = "MegaCrit.Sts2.Core.Nodes.Screens.CardSelection.NCardRewardSelectionScreen";
     private const string ChooseCardScreenType = "MegaCrit.Sts2.Core.Nodes.Screens.CardSelection.NChooseACardSelectionScreen";
     private const string CompatMerchantConfirmType = "STS2Mobile.Patches.MerchantSelectionConfirmationPatches";
+    private const string MerchantGateName = "TryHandleSlotSelection";
+    private const string OldMerchantGateName = "ShouldConfirmSlotSelection";
+    private const int MerchantGateArgs = 3;
     private const string GameType = "MegaCrit.Sts2.Core.Nodes.NGame";
     private const string RunType = "MegaCrit.Sts2.Core.Nodes.NRun";
     private const string RunManagerType = "MegaCrit.Sts2.Core.Runs.RunManager";
@@ -644,18 +647,26 @@ internal static class DsGameHooks
     // Each prefix is swapped for one that runs it only when not on a
     // controller, so A behaves as on PC and touch keeps the mobile flow.
     // The shop's version (every slot press waits for a Confirm button) has
-    // one gate for all of its intercepts; that gate says no on a controller.
+    // one gate for all of its intercepts; that gate says no on a controller,
+    // so A buys at once.
     private static void GuardTouchOnlyPatches(Harmony harmony)
     {
         var merchant = AccessTools.TypeByName(CompatMerchantConfirmType);
         if (merchant == null)
             DsLog.Debug("no compat shop confirmation; nothing to guard");
         else
-            Patch(harmony, merchant, "ShouldConfirmSlotSelection", prefix: nameof(MerchantConfirmPrefix));
+            Patch(harmony, merchant, MerchantGate(merchant), MerchantGateName, prefix: nameof(MerchantConfirmPrefix));
         _tapPreviewPrefix = SwapForTouchOnly(harmony, PlayerHandType, "OnHolderPressed", "OnHolderPressedPrefix", nameof(HolderPressedPrefix));
         _rewardSelectPrefix = SwapForTouchOnly(harmony, CardRewardScreenType, "SelectCard", "CardRewardSelectPrefix", nameof(RewardSelectPrefix));
         _chooseSelectPrefix = SwapForTouchOnly(harmony, ChooseCardScreenType, "SelectHolder", "ChooseCardSelectPrefix", nameof(ChooseSelectPrefix));
     }
+
+    // Newer packs: TryHandleSlotSelection(inventory, slot, state), which its
+    // one-argument overload calls. Older ones: ShouldConfirmSlotSelection.
+    private static MethodInfo MerchantGate(Type merchant) =>
+        AccessTools.GetDeclaredMethods(merchant)
+            .FirstOrDefault(m => m.Name == MerchantGateName && m.GetParameters().Length == MerchantGateArgs)
+        ?? AccessTools.DeclaredMethod(merchant, OldMerchantGateName);
 
     private static MethodInfo SwapForTouchOnly(Harmony harmony, string typeName, string method, string compatPrefix, string guard)
     {

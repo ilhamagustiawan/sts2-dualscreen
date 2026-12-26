@@ -121,7 +121,9 @@ launcher already logged.
   (`NPlayerHand.OnHolderPressed` prefix) ignores where a press came from. On a
   controller, A would pin a card and then put it back, never playing it. Its
   prefix is unpatched and re-run through ours only when the game isn't in
-  controller mode (debug log: `tap preview limited to touch`).
+  controller mode (debug log: `tap preview limited to touch`). Card rewards,
+  "choose a card" and the shop are guarded the same way, so A picks or buys at
+  once, as in the game on PC; touch still marks first, then confirms.
 - The game's "Controller detected" / "Mouse detected" toast
   (`NControllerManager.ControlModeChanged`) is not shown. The top-screen hint
   copies that toast label's font and outline, and the tabs use its font.
