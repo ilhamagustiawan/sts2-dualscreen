@@ -23,13 +23,14 @@ map** and your **card piles** live on the lower touchscreen.
 
 ### Lower screen
 
-- **Five tabs** along the bottom: Map, Draw Pile, Discard Pile, Exhausted
-  Cards and Deck, each with a live card count.
+- **Card tabs** along the bottom: Draw Pile, Discard Pile, Exhausted Cards and
+  Deck, each with a live card count. **Map** sits in the top-left corner.
 - **Map**: a live copy of the run's map, always shown. Scroll it 1:1 with
   flings (two fingers scroll anywhere), read room tips, and draw on it with
   the game's pen and eraser. Drawings are shared with the top map and saved
   with the run. Travel stays on the top screen.
-- **Piles and deck**: the game's own card views, updated as cards move. A
+- **Piles and deck**: the game's own card views, updated as cards move. Tap a
+  card for its detail: full size, tips, upgrade view, arrows to the next. A
   fight opens on the draw pile; after it, the screen returns to the map.
 - **Looks like the game**: its icons, font, names and animations.
 - **Touch only**: the controller always drives the top screen, which stays

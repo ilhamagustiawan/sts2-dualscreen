@@ -20,6 +20,8 @@ internal sealed class DsCapture
     // A changed capture keeps the active rate this much longer, until it has
     // changed on every capture for MaxReArmUsec.
     private const double ReArmSeconds = 0.25;
+    // For a change of unknown length. Real motion re-arms from there.
+    private const double ChangeSeconds = 0.4;
     private const ulong MaxReArmUsec = 3_000_000;
     // An owed capture kept waiting this long (by an urgent page) is let go first.
     private const ulong StarveUsec = 250_000;
@@ -104,7 +106,9 @@ internal sealed class DsCapture
             var slot = i;
             _onFrameData[i] = Callable.From<Variant>(data => OnFrameData(slot, data));
         }
-        RenderingServer.ViewportSetMeasureRenderTime(viewport.GetViewportRid(), true);
+        // Only the stats line reads it.
+        if (DsPerf.On)
+            RenderingServer.ViewportSetMeasureRenderTime(viewport.GetViewportRid(), true);
     }
 
     /// <summary>Frames are posted (false: dropped, as while the surface is gone).</summary>
@@ -141,7 +145,7 @@ internal sealed class DsCapture
     }
 
     /// <summary>Capture at the active rate for a while: something here is moving.</summary>
-    public void MarkChanged(double seconds = 1.0)
+    public void MarkChanged(double seconds = ChangeSeconds)
     {
         var now = Time.GetTicksUsec();
         if (now >= _activeUntilUsec)
@@ -241,7 +245,7 @@ internal sealed class DsCapture
             _owed = false;
         RenderingServer.ViewportSetUpdateMode(Viewport.GetViewportRid(), RenderingServer.ViewportUpdateMode.Once);
         _readbackDue = true;
-        _measureFrames = MeasureFrames;
+        _measureFrames = DsPerf.On ? MeasureFrames : 0;
     }
 
     private void SampleRenderTime()

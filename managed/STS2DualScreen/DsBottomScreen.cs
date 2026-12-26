@@ -6,10 +6,11 @@ namespace STS2DualScreen;
 
 // The bottom screen.
 //
-// Two SubViewports, each captured on its own (DsCapture) and handed to
+// Three SubViewports, each captured on its own (DsCapture) and handed to
 // libsts2ds as a region of the surface, posted together once a frame: the
-// pages above and the tab strip (DsDock) along the bottom edge: map, the
-// combat piles, deck. Pages host the game's own nodes (its map
+// pages above, the card tabs' strip (DsDock) along the bottom edge (the
+// combat piles, deck), and the map's tab as a plate in the top-left corner,
+// laid over the pages with alpha. Pages host the game's own nodes (its map
 // screen, its card pile screens), moved or instantiated here by DsGameHooks,
 // so they look and behave as they do on PC. The dock's endless motion costs
 // only its own small strip; the pages render only when a capture is due (see
@@ -35,10 +36,12 @@ internal sealed class DsBottomScreen
     public static DsBottomScreen Instance { get; private set; }
 
     public static readonly string[] Tabs = { "map", "draw", "discard", "exhaust", "deck" };
+    private static readonly string[] StripTabs = { "draw", "discard", "exhaust", "deck" };
+    private static readonly string[] CornerTabs = { "map" };
     public const float TabBarHeight = 188f;
 
-    // A part of the screen drawn and captured on its own: the tab strip.
-    // Px is where it goes on the surface.
+    // A part of the screen drawn and captured on its own: the strip or the
+    // map's corner plate. Px is where it goes on the surface.
     private sealed class DockPart
     {
         public SubViewport Viewport;
@@ -54,7 +57,7 @@ internal sealed class DsBottomScreen
     private readonly SubViewport _viewport;
     private readonly DsCapture _page;
     private readonly Control _root;
-    private readonly DockPart _strip;
+    private readonly DockPart _strip, _corner;
     private readonly DockPart[] _parts;
     private readonly DsDockSet _dock;
     private readonly Control _content;
@@ -63,6 +66,7 @@ internal sealed class DsBottomScreen
     private readonly Dictionary<string, Label> _placeholderLabels = new();
     private readonly Dictionary<string, TextureRect> _placeholderIcons = new();
     private readonly CanvasLayer _hoverLayer;
+    private readonly Control _detailLayer;
     private Tween _pageTween, _runTween;
     private bool _fontApplied;
     private string _active;
@@ -206,6 +210,9 @@ internal sealed class DsBottomScreen
     /// <summary>Hover tips for nodes on this screen, above the pages.</summary>
     public CanvasLayer HoverLayer => _hoverLayer;
 
+    /// <summary>Over the pages, under the hover tips: a card's detail (DsCardDetail).</summary>
+    public Control DetailLayer => _detailLayer;
+
     public DsDockSet Dock => _dock;
 
     public bool IsBottom(Node node)
@@ -245,10 +252,15 @@ internal sealed class DsBottomScreen
         _content.MouseFilter = Control.MouseFilterEnum.Pass;
         _root.AddChild(_content);
 
+        _detailLayer = new Control { Name = "Detail", MouseFilter = Control.MouseFilterEnum.Ignore };
+        _detailLayer.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        _root.AddChild(_detailLayer);
+
         var rd = RenderingServer.GetRenderingDevice();
-        _strip = NewPart("DsDock", 1, Tabs, rd);
-        _parts = new[] { _strip };
-        _dock = new DsDockSet(_strip.Dock);
+        _strip = NewPart("DsDock", 1, StripTabs, DockShape.Strip, rd);
+        _corner = NewPart("DsMapTab", 2, CornerTabs, DockShape.Corner, rd);
+        _parts = new[] { _strip, _corner };
+        _dock = new DsDockSet(_strip.Dock, _corner.Dock);
 
         foreach (var tab in Tabs)
         {
@@ -309,9 +321,11 @@ internal sealed class DsBottomScreen
             Size2DOverrideStretch = true,
         };
 
-    private DockPart NewPart(string name, int region, string[] tabs, RenderingDevice rd)
+    private DockPart NewPart(string name, int region, string[] tabs, DockShape shape, RenderingDevice rd)
     {
         var viewport = NewViewport(name);
+        // The corner plate is laid over the pages: its background is see-through.
+        viewport.TransparentBg = shape == DockShape.Corner;
         var root = new Control { Name = "Dock", MouseFilter = Control.MouseFilterEnum.Pass };
         root.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         viewport.AddChild(root);
@@ -320,7 +334,7 @@ internal sealed class DsBottomScreen
             Viewport = viewport,
             Root = root,
             Region = region,
-            Dock = new DsDock(root, tabs, OnTabPressed),
+            Dock = new DsDock(root, tabs, OnTabPressed, shape),
             Capture = new DsCapture(name, viewport, rd) { Enabled = false },
         };
     }
@@ -545,6 +559,10 @@ internal sealed class DsBottomScreen
             SetSize(_viewport, new Vector2I(width, _pagePx), scale);
             _page.TargetRegion(0, 0, 0);
             PlacePart(_strip, new Rect2I(0, _pagePx, width, stripPx), scale);
+            var corner = new Vector2I(
+                Math.Clamp((int)MathF.Round(DsDock.CornerSize.X / scale), 1, Math.Max(1, width / 3)),
+                Math.Clamp((int)MathF.Round(DsDock.CornerSize.Y / scale), 1, Math.Max(1, _pagePx / 3)));
+            PlacePart(_corner, new Rect2I(Vector2I.Zero, corner), scale);
         }
         else
         {
@@ -709,7 +727,7 @@ internal sealed class DsBottomScreen
                 _bootFrameShown = false;
                 StopScroll();
                 MarkChanged();
-                DsLog.Info($"bottom surface {state.Width}x{state.Height}, pages {_viewport.Size} (canvas {_viewport.Size2DOverride}), dock {_strip.Viewport.Size}");
+                DsLog.Info($"bottom surface {state.Width}x{state.Height}, pages {_viewport.Size} (canvas {_viewport.Size2DOverride}), dock {_strip.Viewport.Size}, map tab {_corner.Viewport.Size}");
                 DsGameHooks.OnSurfaceReady();
             }
 
@@ -738,7 +756,7 @@ internal sealed class DsBottomScreen
             if (!defer)
                 RunCaptures(now, fps, booting, pageAmbient, urgent: scrolling || TouchRecent && _pointerPart == null);
 
-            if (now - _lastStatsUsec > 10_000_000)
+            if (DsPerf.On && now - _lastStatsUsec > 10_000_000)
             {
                 _lastStatsUsec = now;
                 LogStats();
@@ -910,7 +928,10 @@ internal sealed class DsBottomScreen
         MarkChanged();
         DsLog.Debug(inRun ? "run started; lower screen shown" : "no run; lower screen shows the menu art");
         if (!inRun)
+        {
+            DsCardDetail.Drop();
             return;
+        }
         // The game's localization is up by now.
         _dock.RefreshTitles();
         RefreshPlaceholders();
@@ -1024,6 +1045,7 @@ internal sealed class DsBottomScreen
 
     // ── touch ──────────────────────────────────────────────────────────────
 
+    // The corner plate lies over the pages, so the parts are asked first.
     private DockPart PartAt(DsNative.Touch t)
     {
         if (!_inRun)
@@ -1064,8 +1086,6 @@ internal sealed class DsBottomScreen
         // Nothing to touch outside a run; drop them.
         if (!_inRun)
             return;
-        if (count > 0)
-            MarkChanged();
         for (var i = 0; i < count; i++)
         {
             var t = touches[i];
@@ -1084,12 +1104,19 @@ internal sealed class DsBottomScreen
                         _pointerPos = _dragOrigin = pos;
                         _scrollDrag = false;
                         _gestureDead = false;
+                        var flinging = _fling != 0;
                         _fling = 0;
                         _pushedPos = pos;
                         if (_pointerPart == null && DsGameHooks.IsDrawing(_active))
                         {
                             _penPending = true;
                             _penDownUsec = now;
+                            break;
+                        }
+                        // Catching a fling only stops it: not a tap on what is under it.
+                        if (_pointerPart == null && flinging && HoldScroll())
+                        {
+                            _scrollDrag = true;
                             break;
                         }
                         PushPointer(new InputEventMouseMotion { Position = pos, GlobalPosition = pos });
@@ -1205,6 +1232,9 @@ internal sealed class DsBottomScreen
                     break;
             }
         }
+        // A touch on the dock moves only the dock, which says so itself.
+        if (count > 0 && _pointerPart == null)
+            MarkChanged();
         // Held still long enough: the pen goes down where the finger is.
         if (_penPending && _pointerId >= 0 && now - _penDownUsec >= PenDelayUsec)
             PenDown(_pointerPos);
@@ -1256,6 +1286,18 @@ internal sealed class DsBottomScreen
         PushPointer(new InputEventMouseMotion { Position = away, GlobalPosition = away });
         PushPointer(MouseButtonEvent(away, pressed: false));
         _pushedPos = away;
+    }
+
+    /// <summary>Takes the pointer off the pages, so nothing there stays hovered. Not mid-touch.</summary>
+    public void ParkPointer()
+    {
+        if (_pointerId >= 0)
+        {
+            return;
+        }
+
+        var away = new Vector2(-10000f, -10000f);
+        PushAsTouch(_viewport, new InputEventMouseMotion { Position = away, GlobalPosition = away });
     }
 
     private Vector2 Midpoint()

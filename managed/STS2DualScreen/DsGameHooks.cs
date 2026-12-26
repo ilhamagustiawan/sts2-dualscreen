@@ -72,6 +72,9 @@ internal static class DsGameHooks
     private const float PileScale = 1.35f;
     private const float MapToolsScale = 1.4f;
     private const float LegendMargin = 8f;
+    // NCardGrid's own space above its first row, and ours under the map's tab.
+    private const float GridTopMargin = 80f;
+    private const float CornerGap = 12f;
 
     private static readonly Dictionary<string, string> TabToPileType = new()
     {
@@ -243,6 +246,7 @@ internal static class DsGameHooks
         }
         Patch(harmony, cardHolder, "DoCardHoverEffects", postfix: nameof(CardHoverPostfix));
         Patch(harmony, FindType(MainMenuType), "_Ready", postfix: nameof(MainMenuReadyPostfix));
+        DsCardDetail.Apply(harmony);
     }
 
     private static void MainMenuReadyPostfix()
@@ -336,8 +340,18 @@ internal static class DsGameHooks
     /// </summary>
     public static void OnTabHidden(string tab)
     {
+        DsCardDetail.Close(DetailClose.Now);
         if (TabToPileType.ContainsKey(tab))
             SettleCards(tab);
+    }
+
+    /// <summary>The pile under a card's detail shows again: changes held back meanwhile go in.</summary>
+    public static void OnDetailClosed()
+    {
+        if (DsBottomScreen.Instance is { ActiveTab: { } tab } && TabToPileType.ContainsKey(tab))
+        {
+            EnsurePileScreen(tab);
+        }
     }
 
     /// <summary>While travel is on, the map's rooms you can reach pulse forever (NNormalMapPoint).</summary>
@@ -1545,10 +1559,13 @@ internal static class DsGameHooks
             return true;
         // Already stale and not pending: its cards are on their way out, and
         // the rebuild after that takes this change too.
-        if ((StalePiles.Add(node) || PendingPiles.ContainsKey(node)) && node.IsVisibleInTree())
+        if ((StalePiles.Add(node) || PendingPiles.ContainsKey(node)) && PileShowing(node))
             SchedulePile(node, exitsDone: false);
         return false;
     }
+
+    // Behind a card's detail a pile counts as hidden: a rebuild nobody sees can wait.
+    private static bool PileShowing(CanvasItem pile) => pile.IsVisibleInTree() && !DsCardDetail.Shown;
 
     private static void SchedulePile(Node node, bool exitsDone)
     {
@@ -1584,7 +1601,7 @@ internal static class DsGameHooks
                 // Hidden: no longer pending, but still stale, so its tab
                 // rebuilds it when opened (EnsurePileScreen).
                 if (!GodotObject.IsInstanceValid(node) || !StalePiles.Contains(node)
-                    || node is CanvasItem item && !item.IsVisibleInTree())
+                    || node is CanvasItem item && !PileShowing(item))
                 {
                     PendingGone.Add(node);
                     continue;
@@ -2099,8 +2116,9 @@ internal static class DsGameHooks
             tip.Position += origin;
             // The game placed it by the owner's own size, not counting a
             // scaled-up parent (the pile screens): scale the whole placement
-            // about the owner to match.
-            var scale = owner.GetGlobalTransform().Scale.X / Math.Max(0.01f, owner.Scale.X);
+            // about the owner to match. A card's detail places its tips
+            // itself, next.
+            var scale = DsCardDetail.Owns(owner) ? DsCardDetail.TipScale : owner.GetGlobalTransform().Scale.X / Math.Max(0.01f, owner.Scale.X);
             if (Math.Abs(scale - 1f) > 0.01f)
             {
                 var anchor = owner.GlobalPosition;
@@ -2271,6 +2289,8 @@ internal static class DsGameHooks
                 AccessTools.Method(back.GetType(), "Disable")?.Invoke(back, null);
             }
             FitPileChrome(node);
+            if (_pileGridGet?.Invoke(node) is Control cards)
+                DsCardDetail.Watch(cards);
             PileScreens[tab] = node;
             PileBindings[tab] = pile;
             screen.SetPlaceholder(tab, "");
@@ -2352,10 +2372,10 @@ internal static class DsGameHooks
         && GodotObject.IsInstanceValid(drawing) && !drawing.IsQueuedForDeletion();
 
     /// <summary>A finger on this tab can scroll it: a pile with a grid, or the map when not drawing.</summary>
-    public static bool CanScroll(string tab) => tab == "map" ? MapCanScroll() : PileGrid(tab) != null;
+    public static bool CanScroll(string tab) => !DsCardDetail.Shown && (tab == "map" ? MapCanScroll() : PileGrid(tab) != null);
 
     /// <summary>A finger took hold of (or let go of) this tab's map or pile. False if it can't be held.</summary>
-    public static bool HoldScroll(string tab, bool held) => tab == "map" ? HoldMap(held) : HoldPile(tab, held);
+    public static bool HoldScroll(string tab, bool held) => !(held && DsCardDetail.Shown) && (tab == "map" ? HoldMap(held) : HoldPile(tab, held));
 
     /// <summary>Moves this tab's map or pile by a distance in lower-canvas pixels. False once past an end.</summary>
     public static bool ScrollBy(string tab, float canvasDy) => tab == "map" ? ScrollMap(canvasDy) : ScrollPile(tab, canvasDy);
@@ -2525,8 +2545,9 @@ internal static class DsGameHooks
     // Made for a full screen under the top bar: the grid starts below where
     // the bar would be, and fades cards to black at its top and bottom
     // edges. Down here that is a black band over the cards; drop both, and
-    // start it at the top instead. The caption box stays only
-    // where there is a caption (none for the deck).
+    // start it at the top instead, its first row clear of the map's tab (the
+    // rest scrolls under it). The caption box stays only where there is a
+    // caption (none for the deck).
     private static void FitPileChrome(Node pileScreen)
     {
         if (pileScreen.GetNodeOrNull("CardGrid") is Control grid)
@@ -2534,6 +2555,8 @@ internal static class DsGameHooks
             if (grid.GetNodeOrNull("BorderGradient") is CanvasItem gradient)
                 gradient.Visible = false;
             grid.OffsetTop = 0;
+            var inset = (DsDock.CornerPlateHeight + CornerGap) / PileScale - GridTopMargin;
+            AccessTools.Property(grid.GetType(), "YOffset")?.SetValue(grid, Mathf.CeilToInt(inset));
             AccessTools.Method(grid.GetType(), "ReflowColumns")?.Invoke(grid, null);
         }
         if (pileScreen.GetNodeOrNull("BottomText") is CanvasItem caption

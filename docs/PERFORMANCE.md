@@ -32,11 +32,18 @@ how to measure.
 - **Native present thread.** The readback callback only copies the frame into
   a mailbox. A thread in `libsts2ds.so` compares it with the last one in bands
   of 16 rows, copies just the changed bands and posts to the window, off the
-  game thread (`present_thread`).
+  game thread (`present_thread`). It wakes only for a new frame.
 - **One rebuild per burst.** Pile changes are debounced (trailing, capped), a
   rebuild waits for the pile's running motion, and at most one pile rebuilds
   per frame. All cards of a change move under one tween, and badge counts are
   applied once per frame.
+- **Short tails.** A touch or change of unknown length keeps captures going for
+  0.4 s, longer only if frames still differ. A touch on the dock doesn't
+  capture the page.
+- **Hidden piles wait.** Behind a card's detail, a pile isn't rebuilt until the
+  detail closes.
+- **Map tab on its own.** Its rocking captures a small corner plate, not the
+  whole strip.
 - **Quiet when idle.** The dock's selected-tab loops settle after one cycle in
   combat, and tabs that aren't shown don't process (`pause_hidden_pages`).
 - **Cached reflection.** Game members are resolved once into delegates; node
@@ -208,12 +215,14 @@ adb shell run-as dev.sts2ds cp /data/local/tmp/overrides.json files/dualscreen_o
 (`make debug-apk`): the release and dev builds log less, so the stats and
 `hitch` lines below are not in them.
 
+Only the debug build reads the counters and render times behind them.
+
 - **Stats line, every 10 s:** frames posted and unchanged, frame average and
   maximum, `hitches=` (frames over 20 ms) out of all frames, `gc_minor` and
   `gc_major` deltas, pipeline compile deltas (`canvas`, `draw`, `spec`), the
   most capture callbacks in one frame (`captures_cb_max`), the longest
   callback and present (`cb_ms_max`, `present_ms_max`), and `pile_rebuilds`.
-  Each part (page, dock, corners) adds a line with its captures, readback and
+  Each part (page, dock, map tab) adds a line with its captures, readback and
   render times.
 - **`hitch` lines:** one per frame over 20 ms (rate-limited), with that
   frame's compiles, GC counts, capture callbacks and whether a pile rebuild or

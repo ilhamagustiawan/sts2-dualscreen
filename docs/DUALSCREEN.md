@@ -13,7 +13,7 @@ bottom screen is not a Godot window at all:
 2. Its surface goes to `libsts2ds.so` as an `ANativeWindow`.
 3. `DsBottomScreen` (C#) renders the lower-screen UI into `SubViewport`s sized
    to that surface, with a canvas 1.3× the panel so the game's 1080p UI stays
-   readable: the pages and the dock strip, each captured
+   readable: the pages, the dock strip and the map's corner tab, each captured
    on its own (`DsCapture`) and only when due (see "Capture pipeline").
 4. Touches on the surface are queued natively and drained by C# each frame,
    then pushed into the SubViewport as mouse events in canvas coordinates. On
@@ -27,19 +27,21 @@ bottom screen is not a Godot window at all:
    events (`Window.WindowInput`) are only noted, to tell a controller press
    from a touch.
 
-The tab bar is docked along the bottom edge of the lower screen: Map, Draw,
-Discard, Exhaust, Deck. On the map, the legend sits in the top-right corner.
+The card tabs are docked along the bottom edge of the lower screen: Draw,
+Discard, Exhaust, Deck. Map is a plate in the top-left corner, laid over the
+pages with alpha; a pile's first row starts below it and scrolls under it. On
+the map, the legend sits in the top-right corner.
 
 ## Capture pipeline
 
 - **Pacing.** A part renders (`UpdateMode.Once`) only when a capture is due:
   at the active rate while something on it moves (`MarkChanged`, or the last
   capture differed, for 0.25 s), at an ambient rate while something loops
-  forever, else once a second to catch changes nobody announced. A window
-  owes one more capture after it ends, so the frame a motion ends on is
-  always drawn. In a fight the pile pages stay at 15 FPS even while their
-  cards move (`combat_motion_fps`), and lower still while the game is
-  dropping frames.
+  forever, else once a second to catch changes nobody announced. A
+  `MarkChanged` of unknown length lasts 0.4 s. Its window owes one more
+  capture after it ends, so the frame a motion ends on is always drawn. In a
+  fight the pile pages stay at 15 FPS even while their cards move
+  (`combat_motion_fps`), and lower still while the game is dropping frames.
 - **Stagger.** At most one part starts a render per game frame (the one that
   has waited longest; the pages first under a finger, unless another part has
   been owed a frame for 0.25 s or its window is over), and at most one frame
@@ -54,8 +56,9 @@ Discard, Exhaust, Deck. On the map, the legend sits in the top-right corner.
 - **Native side.** With `present_thread` on (the default), the callback's
   only work is one copy into a mailbox; a thread in libsts2ds compares the
   frame with what that part last drew, in bands of 16 rows, composes the
-  changed bands into a shadow of the surface, locks
-  the window for just the changed rows and posts once per game frame. Off,
+  changed bands (and the corner overlay) into a shadow of the surface, locks
+  the window for just the changed rows and posts once per game frame; it
+  sleeps through game frames that send nothing. Off,
   the same runs on the game's thread inside the call. A new or destroyed
   surface (`nativeSetSurface`) waits for a post in progress, so a destroyed
   surface is never touched.
@@ -70,6 +73,11 @@ Discard, Exhaust, Deck. On the map, the legend sits in the top-right corner.
 | Map | a second `NMapScreen` from the game's scene, always shown; the top map's state (run, act map, marker, travel state, drawings) is mirrored into it | `NMapScreen._Ready`/`Initialize`/`SetMap`/`InitMarker`/`SetTravelEnabled` (mirror), `NMapPoint.OnRelease` (no travel from the copy) |
 | Draw / Discard / Exhaust | a fresh `NCardPileScreen` bound to the live `CardPile` | `NCombatCardPile.Initialize(Player)`; the top's pile buttons open the game's own overlays as usual |
 | Deck | same, with `PileType.Deck` | `NTopBarDeckButton.Initialize(Player)` |
+| Card detail | tap a card in a pile or the deck: a second `NInspectCardScreen` over the page, with arrows through the pile, the upgrade view and tips; tap outside the card's buttons to close | `NCardGrid.HolderPressed` (open), `NInspectCardScreen.Close` |
+
+The detail copy (`DsCardDetail`) is opened and closed by this app, not by the
+game's own `Open`/`Close`: those block the controller, refocus the top screen
+and clear its tips. While it is up, pile changes wait and go in as it closes.
 
 Every game type is looked up by name. A missing type or method logs
 `hook skipped` and leaves that feature on the top screen.

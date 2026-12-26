@@ -4,10 +4,10 @@
 // Godot window at all. The game renders the bottom-screen UI into an offscreen
 // SubViewport, reads the pixels back and hands them here; this copies them
 // into the Surface of an Android Presentation on the other display. During a
-// run the pages, the dock and the two corner buttons are captured separately,
+// run the pages, the dock and the map's corner button are captured separately,
 // as regions of one buffer posted once a frame, so moving buttons never cost
-// a full-screen copy. The corner buttons are overlays: drawn with alpha over
-// the pages, which go on under them.
+// a full-screen copy. The corner button is an overlay: drawn with alpha over
+// the pages, which go on under it.
 //
 // With the present thread on (ds_present_thread), the game's thread only
 // copies each frame into a mailbox and returns; the thread does the rest
@@ -112,6 +112,8 @@ static int32_t g_thread_on, g_thread_quit;
 static int32_t g_release_slots;
 // The game ended a frame (ds_present) or sent a whole one: the thread has work.
 static int32_t g_commit, g_whole_due;
+// The last post failed: the next ds_present tries again, new frame or not.
+static int32_t g_post_again;
 
 static int64_t g_frames_posted, g_frames_skipped; // atomics
 
@@ -577,11 +579,12 @@ static void *present_main(void *arg) {
                 ? render_frame(&t, f->pixels, f->w, f->h, f->w * 4)
                 : render_region(&t, f->pixels, f->w, f->h, f->w * 4, f->x, f->y, source);
         }
-        if (commit) render_present(&t);
+        int32_t posted = commit ? render_present(&t) : 0;
         TRACE_END();
         pthread_mutex_unlock(&g_render);
 
         pthread_mutex_lock(&g_lock);
+        if (posted < 0) g_post_again = 1;
         for (int32_t s = 0; s < SOURCE_COUNT; s++)
             if (take[s]) note_result_locked(&g_mail[s], results[s]);
     }
@@ -884,8 +887,14 @@ EXPORT int32_t ds_present(void) {
     pthread_mutex_lock(&g_lock);
     int32_t threaded = g_thread_on;
     if (threaded) {
-        g_commit = 1;
-        pthread_cond_signal(&g_wake);
+        // Most game frames send nothing: the thread sleeps through them.
+        int32_t due = g_post_again;
+        for (int32_t s = 0; s < REGION_COUNT; s++) due |= g_mail[s].full;
+        if (due) {
+            g_post_again = 0;
+            g_commit = 1;
+            pthread_cond_signal(&g_wake);
+        }
     }
     pthread_mutex_unlock(&g_lock);
     if (!threaded) {

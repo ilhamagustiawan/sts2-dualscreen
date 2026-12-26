@@ -11,6 +11,9 @@ namespace STS2DualScreen;
 // can be told apart.
 internal static class DsPerf
 {
+    /// <summary>The stats and hitch lines are logged (debug build): only then is anything read for them.</summary>
+    public static readonly bool On = DsLog.Enabled(DsLogLevel.Debug);
+
     private const ulong HitchUsec = 20_000;
     // The hitch log can't spam: at most one line this often, and so many a
     // stats window; the rest are only counted.
@@ -66,6 +69,8 @@ internal static class DsPerf
     /// </summary>
     public static void EndFrame(ulong now, ulong dtUsec, string tab, bool combat)
     {
+        if (!On)
+            return;
         var compiles = Monitor(Performance.Monitor.PipelineCompilationsCanvas)
             + Monitor(Performance.Monitor.PipelineCompilationsDraw)
             + Monitor(Performance.Monitor.PipelineCompilationsSpecialization);
