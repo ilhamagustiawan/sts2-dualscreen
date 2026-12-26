@@ -1,0 +1,19 @@
+diff --git a/modules/mono/mono_gd/gd_mono.cpp b/modules/mono/mono_gd/gd_mono.cpp
+--- a/modules/mono/mono_gd/gd_mono.cpp
++++ b/modules/mono/mono_gd/gd_mono.cpp
+@@ -760,10 +760,13 @@
+ 	// Bind only the staged compatibility pack. A real project always installs
+ 	// its own GodotSharp resolver and registers scripts before Apply runs.
+ 	if (has_compat) {
+-		rc = coreclr_create_delegate(coreclr_handle, domain_id, "STS2Mobile", "STS2Mobile.ModEntry", "Apply", (void **)&compat_apply);
++		// sts2-dualscreen's own entry, when staged, starts the pack itself. CoreCLR
++		// checks a file's assembly name, so the two cannot share STS2Mobile.dll.
++		const char *entry_name = FileAccess::exists(publish.path_join("STS2DsEntry.dll")) ? "STS2DsEntry" : "STS2Mobile";
++		rc = coreclr_create_delegate(coreclr_handle, domain_id, entry_name, "STS2Mobile.ModEntry", "Apply", (void **)&compat_apply);
+ 		ERR_FAIL_COND_V_MSG(rc != 0 || !compat_apply, nullptr, "Could not bind mobile compatibility entry point: " + itos(rc));
+ 		if (!has_project) {
+-			rc = coreclr_create_delegate(coreclr_handle, domain_id, "STS2Mobile", "STS2Mobile.ModEntry", "InitializeGodotSharp", (void **)&compat_bootstrap);
++			rc = coreclr_create_delegate(coreclr_handle, domain_id, entry_name, "STS2Mobile.ModEntry", "InitializeGodotSharp", (void **)&compat_bootstrap);
+ 			ERR_FAIL_COND_V_MSG(rc != 0 || !compat_bootstrap, nullptr, "Could not bind mobile bootstrap: " + itos(rc));
+ 			return &bootstrap_without_project;
+ 		}

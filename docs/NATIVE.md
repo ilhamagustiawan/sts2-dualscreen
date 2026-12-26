@@ -1,8 +1,11 @@
 # Native code (AOT)
 
-Status: **shipped.** Every build compiles the staged assemblies on the
-device before launch ([AOT on the device](#aot-on-the-device)); the Compile
-game code ahead of time setting turns it off. `make aot` still builds images
+Status: **shipped, for Mono.** The default runtime is now CoreCLR 11, which
+cannot load these images and compiles as it runs; nothing below applies to it.
+With Game runtime set to Mono 9, or a game version only Mono can run, every
+build compiles the staged assemblies on the device before launch
+([AOT on the device](#aot-on-the-device)); the Compile game code ahead of time
+setting turns it off. `make aot` still builds images
 on a Mac for development ([Host AOT](#host-aot-make-aot)).
 
 ## Why
@@ -268,7 +271,10 @@ the user's own copy and never leave it.
 ## Not taken
 
 - **IL2CPP or a C++ conversion.** Unity-only, and the engine expects IL.
-- **.NET NativeAOT.** A CoreCLR feature; the engine hosts Mono.
+- **.NET NativeAOT.** Needs the whole program ahead of time and has no JIT, so
+  no Harmony, compat pack or mods.
+- **ReadyToRun images of the game for CoreCLR.** Not tried. Only the class
+  library is precompiled, by Microsoft.
 - **Full AOT (no JIT).** Breaks Harmony, the compat pack and mods.
 - **LLVM on the device.** Tried on `sts2.dll` alone. Two builds on the Thor
   took 16 and 37 minutes, one using 4.7 GB of memory, against 22 s for every

@@ -86,6 +86,10 @@ MIT — see [LICENSE](LICENSE).
 - [Godot](https://github.com/godotengine/godot) (MIT) and Mono from
   [dotnet/runtime](https://github.com/dotnet/runtime) (MIT), built from source
   with those patches. Their licences are in the APK (`assets/native-licenses`).
+- CoreCLR 11.0.1 from [dotnet/runtime](https://github.com/dotnet/runtime) (MIT)
+  and [MonoMod](https://github.com/MonoMod/MonoMod) (MIT), staged as in
+  Sts2MobileLauncher's dual builds. Its cache-flush helper derives from LLVM
+  compiler-rt (Apache-2.0 with LLVM exception).
 
 The APK carries an AOT toolchain, run on the device only (see
 [docs/NATIVE.md](docs/NATIVE.md)): Mono's `mono-aot-cross` 9.0.7 (MIT, .NET

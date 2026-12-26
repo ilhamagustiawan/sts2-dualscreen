@@ -11,14 +11,15 @@ dual-screen handheld (AYN Thor), with the map and card piles on the lower screen
     required: the compat pack calls static methods on it via JavaClassWrapper.
   - `java/dev/sts2ds/dualscreen/` — Presentation on the second display.
   - `cpp/sts2ds.c` — surface blit + touch queue; C# P/Invokes `ds_*`.
-- `managed/STS2DsEntry` — assembly **named STS2Mobile**: the engine's hard-wired
-  entry. Loads the compat pack (`STS2AndroidPortCompat.dll`) in its own
-  AssemblyLoadContext, forwards both entry points, then starts STS2DualScreen.
+- `managed/STS2DsEntry` — the entry the engine calls. Loads the compat pack
+  (assembly STS2Mobile), forwards both entry points, then starts
+  STS2DualScreen. File names differ per runtime: see `GameRuntime.kt`.
 - `managed/STS2DualScreen` — bottom screen. Game types by name via
   `AccessTools`; no compile-time sts2.dll. No Godot subclasses (no source
   generators): use `SceneTree.ProcessFrame` and signals.
 - `tools/runtime/make-runtime.sh` — runtime from the Sts2MobileLauncher release APK.
-  `make-engine.sh` replaces its Godot and Mono with patched source builds.
+  `make-engine.sh` replaces its Godot and Mono with patched source builds and
+  adds CoreCLR 11, the default runtime (`docs/DEVELOPMENT.md`, Runtimes).
 - `scripts/build.sh` — test + build; `scripts/release.sh` — GitHub release
   from this machine (bump, build, signer check, push, upload).
 - `docs/DUALSCREEN.md` — lower-screen design; `docs/PERFORMANCE.md` — frame

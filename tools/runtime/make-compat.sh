@@ -129,6 +129,8 @@ prefix = "sts2-android-compat/"
 fresh = json.load(open(os.path.join(built, "compat_manifest.json"), encoding="utf-8"))
 entry = next(t for t in fresh["targets"] if t["target_id"] == target)
 entry["build_info"] = dict(fresh["build_info"], commit=build_id)
+# The pack's older targets run on Mono only, so this says it per target.
+entry["supported_runtimes"] = fresh.get("supported_runtimes", ["mono"])
 files = {f"{prefix}{entry['artifacts'][k]}": os.path.join(built, entry["artifacts"][k]) for k in ("dll", "overlay_pck")}
 
 with zipfile.ZipFile(pack) as src:

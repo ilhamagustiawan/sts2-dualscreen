@@ -6,16 +6,16 @@
 // the app's files dir:
 //
 //   .godot/mono/publish/arm64/   every managed assembly: the .NET class
-//                                library, the game's DLLs, and STS2Mobile.dll,
-//                                the entry the engine calls before the game
+//                                library, the game's DLLs, and the entry the
+//                                engine calls before the game
 //   port_compat.pck              the compat pack's resource overlay
 //   launcher/selected_instance.json
 //                                where the compat pack finds the game dir,
 //                                the save root and the mods dir
 //
-// STS2Mobile.dll is our entry shim (managed/STS2DsEntry). It loads the
-// matching Sts2MobileLauncher compat pack, shipped next to it as
-// STS2AndroidPortCompat.dll, and then the dual-screen layer.
+// The entry is our shim (managed/STS2DsEntry). It loads the matching
+// Sts2MobileLauncher compat pack, staged next to it, and then the dual-screen
+// layer. GameRuntime has both names and the class library for each runtime.
 //
 // The staging order and rules follow Sts2MobileLauncher's
 // GameLaunchPreparationManager; every step is idempotent and cheap when
@@ -44,6 +44,13 @@ object GamePrep {
     private const val FULL_PACK = "compat_packs/sts2-android-compat.zip"
     private const val OFFLINE_PACK = "compat_packs/sts2-android-offline-bootstrap.zip"
     private const val OFFLINE_KIND = "offline-bootstrap"
+    /** The runtime publish is staged for; none before there was a choice, so Mono. */
+    private const val RUNTIME_KEY = "runtime"
+    private const val DUAL_SCREEN_DLL = "STS2DualScreen.dll"
+
+    /** The game's x64 DLLs, which CoreCLR needs marked ARM64. */
+    private val X64_IMAGES = setOf("sts2.dll", "Steamworks.NET.dll")
+
     /** Names of the game files staged in publish last time. */
     private const val GAME_FILES_KEY = "game_files"
 
@@ -61,6 +68,7 @@ object GamePrep {
         val renderer: String,
         val refreshRate: String,
         val inputPolicy: Boolean,
+        val runtime: GameRuntime,
         /** Set only when the generic offline pack runs the game; see OfflineGuard. */
         val offlineTuple: String?,
     )
@@ -137,48 +145,58 @@ object GamePrep {
                 .putString("compat_target", it.targetId)
                 .putString("compat_kind", it.kind)
                 .putString("compat_version", it.version)
+                .putStringSet("compat_runtimes", it.runtimes.map { r -> r.id }.toSet())
                 .commit()
         }
         LauncherLog.log("Game $version (sts2.dll ${dllSha.take(12)}) → compat ${compat.packId}/${compat.targetId}")
 
+        val coreClrNames = context.assets.list(GameRuntime.CORECLR_ASSETS).orEmpty().toList()
+        val bundled = if (coreClrNames.isEmpty()) setOf(GameRuntime.MONO) else GameRuntime.entries.toSet()
+        val runtime = GameRuntime.choose(settings.runtime, bundled, compat.runtimes)
+        if (runtime != settings.runtime) {
+            LauncherLog.warn("${settings.runtime.id} is not available for game $version in this APK; using ${runtime.id}")
+        }
+
         progress("Staging assemblies…")
         val publish = publishDir(context)
+        clearOtherRuntime(state, publish, runtime)
         publish.mkdirs()
+        // The engine also lists this one for CoreCLR, and logs an error without it.
+        File(publish.parentFile, "coreclr").mkdirs()
         val bclStamp = "${BuildConfig.VERSION_CODE}:${BuildConfig.VERSION_NAME}:${apkStamp(context)}"
-        val bclNames = context.assets.list("dotnet_bcl").orEmpty().filter { it != "STS2Mobile.dll" }
+        val framework = GameRuntime.frameworkAssets(
+            runtime, context.assets.list(GameRuntime.SHARED_ASSETS).orEmpty().toList(), coreClrNames,
+        )
         val dualScreenNames = context.assets.list("dualscreen").orEmpty().toList()
-        if (bclNames.isEmpty() || !dualScreenNames.containsAll(listOf("STS2Mobile.dll", "STS2DualScreen.dll"))) {
+        if (framework.isEmpty() || !dualScreenNames.containsAll(listOf(GameRuntime.ENTRY_ASSET, DUAL_SCREEN_DLL))) {
             throw NotReady("This APK is missing runtime assets. Reinstall a complete build of the app.")
         }
-        val bundledNames = bclNames + dualScreenNames
+        val dualScreen = dualScreenNames.associate { name ->
+            (if (name == GameRuntime.ENTRY_ASSET) runtime.entryDll else name) to "dualscreen/$name"
+        }
+        val bundledAssets = framework + dualScreen
+        val bundledNames = bundledAssets.keys
         if (force || state.getString("bcl_stamp", "") != bclStamp || !LaunchFiles.stagedFilesPresent(publish, bundledNames)) {
-            for (name in bclNames) {
-                // The runtime APK's STS2Mobile.dll is its own compat entry; ours
-                // replaces it below.
-                if (name == "STS2Mobile.dll") continue
-                copyAsset(context, "dotnet_bcl/$name", File(publish, name))
-            }
-            for (name in dualScreenNames) {
-                copyAsset(context, "dualscreen/$name", File(publish, name))
+            for ((name, asset) in bundledAssets) {
+                copyAsset(context, asset, File(publish, name))
             }
             state.edit().putString("bcl_stamp", bclStamp).commit()
         }
         if (cachedCompat == null && AotBuild.migrateLegacy(File(files, "aot"), publish, AotToolchain(context).version)) {
             LauncherLog.log("AOT: migrated existing cache before staging compatibility pack")
         }
-        stageCompatFile(compat.dll, File(publish, COMPAT_DLL_NAME), cachedCompat == null)
+        stageCompatFile(compat.dll, File(publish, runtime.compatDll), cachedCompat == null)
 
         val gameStamp = "${gameDir.absolutePath}:$dllSha:$bclStamp"
         val stagedGameNames = state.getStringSet(GAME_FILES_KEY, emptySet()).orEmpty()
         if (force || state.getString("game_stamp", "") != gameStamp ||
             !LaunchFiles.stagedFilesPresent(publish, stagedGameNames, allowEmpty = true)) {
-            val runtimeNames = bundledNames.toSet() + COMPAT_DLL_NAME
-            copyGameAssemblies(assemblies, publish, runtimeNames, state)
+            copyGameAssemblies(assemblies, publish, bundledNames + runtime.compatDll, runtime, state)
             state.edit().putString("game_stamp", gameStamp).commit()
         }
 
         val gameNames = state.getStringSet(GAME_FILES_KEY, emptySet()).orEmpty()
-        if (!LaunchFiles.stagedFilesPresent(publish, bundledNames + COMPAT_DLL_NAME + "sts2.dll") ||
+        if (!LaunchFiles.stagedFilesPresent(publish, bundledNames + runtime.compatDll + "sts2.dll") ||
             !LaunchFiles.stagedFilesPresent(publish, gameNames + "sts2.dll", allowEmpty = true)) {
             throw NotReady("Required runtime files are missing or empty after preparation. Reinstall the app or download the game again.")
         }
@@ -193,10 +211,9 @@ object GamePrep {
         // Left by an older build whose animation warmup could be on.
         File(files, ANIM_WARMUP_MARKER).delete()
 
-        val dualScreen = settings.dualScreen
         File(files, "dualscreen.json").writeText(
             JSONObject()
-                .put("enabled", dualScreen)
+                .put("enabled", settings.dualScreen)
                 .put("fps", settings.dualScreenFps)
                 .put("default_tab", settings.dualScreenDefaultTab)
                 .put("particle_amount", settings.particleAmount / 100.0)
@@ -223,8 +240,8 @@ object GamePrep {
                 if (cachedCompat != null) " (cached)" else " (full)"
         )
         return Prepared(
-            pck, logsDir, version, dualScreen,
-            settings.renderer, settings.refreshRate, settings.inputPolicy,
+            pck, logsDir, version, settings.dualScreen,
+            settings.renderer, settings.refreshRate, settings.inputPolicy, runtime,
             if (compat.isOffline) OfflineGuard.tuple(compat.packId, compat.targetId, compat.version, version, dllSha) else null,
         )
     }
@@ -340,7 +357,8 @@ object GamePrep {
         val overlay = File(dir, "port_compat.pck")
         val kind = state.getString("compat_kind", "").orEmpty()
         val version = state.getString("compat_version", "").orEmpty()
-        return if (dll.isFile && overlay.isFile) Compat(packId, targetId, kind, version, dll, overlay) else null
+        val runtimes = state.getStringSet("compat_runtimes", emptySet()).orEmpty().mapNotNull(GameRuntime::of).toSet()
+        return if (dll.isFile && overlay.isFile) Compat(packId, targetId, kind, version, runtimes, dll, overlay) else null
     }
 
     /** [kind] is the manifest's pack_kind ("" for a full pack); [version] its compat_version. */
@@ -349,6 +367,7 @@ object GamePrep {
         val targetId: String,
         val kind: String,
         val version: String,
+        val runtimes: Set<GameRuntime>,
         val dll: File,
         val overlay: File,
     ) {
@@ -403,17 +422,35 @@ object GamePrep {
         LauncherLog.debug("Compat $packId/$targetId built from ${build?.optString("commit") ?: "unknown"}")
         val kind = manifest.optString("pack_kind", "")
         val version = manifest.optString("compat_version", "")
-        return Compat(packId, targetId, kind, version, dll, overlay)
+        return Compat(packId, targetId, kind, version, GameRuntime.supportedBy(manifest, target), dll, overlay)
     }
 
     // ── staging helpers ────────────────────────────────────────────────────
+
+    /**
+     * Empties publish when it was staged for the other runtime: both use the
+     * same file names. The stamps go first, so a stop half way stages again.
+     */
+    private fun clearOtherRuntime(state: SharedPreferences, publish: File, runtime: GameRuntime) {
+        if (state.getString(RUNTIME_KEY, GameRuntime.MONO.id) == runtime.id) {
+            return
+        }
+        state.edit().remove("bcl_stamp").remove("game_stamp").remove(GAME_FILES_KEY).commit()
+        if (publish.exists() && !publish.deleteRecursively()) {
+            throw IOException("Could not clear the staged game for ${runtime.id}")
+        }
+        state.edit().putString(RUNTIME_KEY, runtime.id).commit()
+        LauncherLog.log("Runtime changed to ${runtime.id}: staging the game again")
+    }
 
     /**
      * The game's own files, minus anything the Android runtime provides: the
      * depot carries Windows CoreCLR builds of framework assemblies (and its
      * own Harmony/MonoMod) that must not replace the Android ones.
      */
-    private fun copyGameAssemblies(src: File, publish: File, runtimeNames: Set<String>, state: SharedPreferences) {
+    private fun copyGameAssemblies(
+        src: File, publish: File, runtimeNames: Set<String>, runtime: GameRuntime, state: SharedPreferences,
+    ) {
         val names = src.listFiles().orEmpty()
             .filter { it.isFile && !isNative(it.name) && !isProtectedBcl(it.name) && it.name !in runtimeNames }
         // Drop game files left over from a previous version: those it staged
@@ -425,8 +462,17 @@ object GamePrep {
             .filter { it.name in staged || isGameDllOrJson(it.name) }
             .forEach { it.delete() }
 
-        for (file in names) copyIfDifferent(file, File(publish, file.name))
+        for (file in names) {
+            val dest = File(publish, file.name)
+            if (runtime == GameRuntime.CORECLR && file.name in X64_IMAGES) copyForArm64(file, dest) else copyIfDifferent(file, dest)
+        }
         state.edit().putStringSet(GAME_FILES_KEY, keep).commit()
+    }
+
+    private fun copyForArm64(src: File, dest: File) {
+        val image = src.readBytes()
+        if (!Arm64Image.adapt(image)) LauncherLog.warn("${src.name} is not a plain x64 IL image; staged as it is")
+        writeAtomically(dest) { it.write(image) }
     }
 
     private fun isGameDllOrJson(name: String): Boolean =
@@ -482,7 +528,7 @@ object GamePrep {
     }
 
     /**
-     * HOME and TMPDIR must be writable before Mono starts: it derives
+     * HOME and TMPDIR must be writable before the runtime starts: it derives
      * ApplicationData from HOME/.config and caches it (see
      * Sts2MobileLauncher's AndroidRuntimeEnvironment).
      */

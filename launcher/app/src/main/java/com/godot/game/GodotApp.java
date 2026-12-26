@@ -31,9 +31,11 @@ import dev.sts2ds.dualscreen.DualScreenController;
 import dev.sts2ds.launcher.AotImages;
 import dev.sts2ds.launcher.Backdrop;
 import dev.sts2ds.launcher.GamePrep;
+import dev.sts2ds.launcher.GameRuntime;
 import dev.sts2ds.launcher.GameSettingsFile;
 import dev.sts2ds.launcher.LauncherActivity;
 import dev.sts2ds.launcher.LoadingBar;
+import dev.sts2ds.launcher.RuntimeHost;
 import dev.sts2ds.launcher.SettingsActivity;
 import dev.sts2ds.launcher.SettingsStore;
 
@@ -60,7 +62,6 @@ public class GodotApp extends GodotActivity {
         loadOptional("fmodstudio");
         // Lets Harmony/MonoMod patch on ROMs that refuse W^X page flips.
         loadOptional("monomod_android_libc_shim");
-        loadOptional("System.Security.Cryptography.Native.Android");
         DualScreenController.loadLibrary();
     }
 
@@ -90,6 +91,7 @@ public class GodotApp extends GodotActivity {
         SplashScreen.installSplashScreen(this);
         try {
             prepared = GamePrep.prepare(this, false);
+            RuntimeHost.start(this, prepared.getRuntime());
         } catch (Exception e) {
             Log.e(TAG, "Game is not ready; back to the launcher", e);
             super.onCreate(savedInstanceState);
@@ -98,7 +100,9 @@ public class GodotApp extends GodotActivity {
             finish();
             return;
         }
-        AotImages.install(GamePrep.publishDir(this));
+        if (prepared.getRuntime() == GameRuntime.MONO) {
+            AotImages.install(GamePrep.publishDir(this));
+        }
         try {
             FMOD.init(this);
         } catch (Throwable t) {

@@ -5,11 +5,12 @@
 #   make compat    rebuild the game's compat pack target from source, with the
 #                  local patches (COMPAT_REF=<dir with sts2.dll> once; saved)
 #   make engine    build Godot and Mono from source with Sts2MobileLauncher's
-#                  performance patches, in place of the prebuilt pair
+#                  performance patches, in place of the prebuilt pair, and
+#                  add CoreCLR 11
 #   make managed   build the entry shim and the dual-screen layer (C#)
 #   make apk       build dist/sts2-dualscreen-<version>.apk (for playing);
 #                  COMPAT=release keeps the released compat pack as is,
-#                  ENGINE=release the prebuilt engine and Mono
+#                  ENGINE=release the prebuilt engine, with Mono only
 #   make install   adb install it
 #   make dev-apk   build dist/sts2-dualscreen-<version>-dev.apk (debuggable: run-as works)
 #   make install-dev   adb install that
@@ -71,7 +72,7 @@ engine: $(RUNTIME_STAMP)
 	touch $(ENGINE_STAMP)
 
 # Not the runtime manifest: this step and the compat one write to it.
-$(ENGINE_STAMP): $(GODOT_AAR) tools/runtime/make-engine.sh $(wildcard tools/runtime/godot-swap/* tools/runtime/engine-patches/*)
+$(ENGINE_STAMP): $(GODOT_AAR) tools/runtime/make-engine.sh tools/runtime/stage-coreclr.py $(wildcard tools/runtime/godot-swap/* tools/runtime/engine-patches/*)
 	./tools/runtime/make-engine.sh
 	touch $@
 

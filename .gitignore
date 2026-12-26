@@ -13,6 +13,7 @@ managed/**/obj/
 launcher/app/libs/
 launcher/app/src/main/jniLibs/
 launcher/app/src/main/assets/dotnet_bcl/
+launcher/app/src/main/assets/dotnet_coreclr/
 launcher/app/src/main/assets/compat_packs/
 launcher/app/src/main/assets/bootstrap.pck
 launcher/app/src/main/assets/port_compat.pck

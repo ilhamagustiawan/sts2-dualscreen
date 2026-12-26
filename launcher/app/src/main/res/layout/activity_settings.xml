@@ -111,6 +111,11 @@
             <TextView style="@style/SettingsNote" android:text="@string/settings_low_level_subtitle" />
             <Switch android:id="@+id/sw_preload" style="@style/SettingsSwitch" android:text="@string/settings_preload" />
             <TextView style="@style/SettingsNote" android:text="@string/settings_preload_subtitle" />
+            <LinearLayout style="@style/SettingsChoiceRow">
+                <TextView style="@style/SettingsChoiceLabel" android:text="@string/settings_runtime" />
+                <Spinner android:id="@+id/sp_runtime" style="@style/SettingsChoice" />
+            </LinearLayout>
+            <TextView style="@style/SettingsNote" android:text="@string/settings_runtime_subtitle" />
             <Switch android:id="@+id/sw_aot" style="@style/SettingsSwitch" android:text="@string/settings_aot" />
             <TextView style="@style/SettingsNote" android:text="@string/settings_aot_subtitle" />
             <Switch android:id="@+id/sw_perf_hint" style="@style/SettingsSwitch" android:text="@string/settings_perf_hint" />

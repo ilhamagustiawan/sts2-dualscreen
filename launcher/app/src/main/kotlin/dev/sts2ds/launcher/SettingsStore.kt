@@ -141,9 +141,18 @@ class SettingsStore(context: Context) {
         set(value) { prefs.edit().putBoolean(KEY_PERF_HINT, value).apply() }
 
     /**
+     * The .NET runtime the game's code runs on: CoreCLR by default, as in
+     * Sts2MobileLauncher. GamePrep falls back to Mono for a game version whose
+     * compat pack does not support it.
+     */
+    var runtime: GameRuntime
+        get() = GameRuntime.of(prefs.getString(KEY_RUNTIME, null)) ?: GameRuntime.CORECLR
+        set(value) { prefs.edit().putString(KEY_RUNTIME, value.id).apply() }
+
+    /**
      * Compile the game's code to native code on the device before launch
      * (AotBuild); off deletes the images and leaves it all to the JIT. On by
-     * default.
+     * default. Mono only: CoreCLR cannot load the images.
      */
     var aot: Boolean
         get() = prefs.getBoolean(KEY_AOT, true)
@@ -227,6 +236,7 @@ class SettingsStore(context: Context) {
         private const val KEY_COMBAT_CODE_WARMUP = "combat_code_warmup"
         private const val KEY_LOW_LEVEL = "low_level_optimization"
         private const val KEY_PERF_HINT = "perf_hint"
+        private const val KEY_RUNTIME = "game_runtime"
         private const val KEY_AOT = "aot"
         private const val KEY_SAVE_PIPELINES = "save_pipelines_often"
         private const val KEY_FRAME_PACING = "frame_pacing"

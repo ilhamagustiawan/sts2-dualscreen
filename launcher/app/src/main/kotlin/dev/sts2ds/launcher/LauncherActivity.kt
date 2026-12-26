@@ -742,7 +742,8 @@ class LauncherActivity : Activity() {
                         runOnUiThread { txtStatus.text = getString(R.string.launcher_status_preparing, step) }
                     }
                 }
-                prepareAot()
+                // CoreCLR cannot load Mono's images; it compiles as it runs.
+                if (prepared.runtime == GameRuntime.MONO) prepareAot()
                 val offline = prepared.offlineTuple
                 if (offline != null) OfflineGuard.beforeLaunch(this@LauncherActivity, offline)
 

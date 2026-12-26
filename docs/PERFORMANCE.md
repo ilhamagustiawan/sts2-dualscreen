@@ -47,7 +47,13 @@ how to measure.
 - **Particle thinning.** New particle emitters draw a share of their particles
   (Particle effects setting), patched where the game adds nodes rather than on
   every node.
-- **AOT images.** Before launch, the launcher compiles every staged
+- **CoreCLR 11.** The game's code runs on CoreCLR by default, as in
+  Sts2MobileLauncher's dual builds; Mono 9 is a setting (Game runtime). Its
+  class library comes precompiled, and methods that run often are compiled
+  again, better optimised. A game version whose compat pack lacks
+  `supported_runtimes: coreclr` runs on Mono: today, all but the targets
+  `make compat` rebuilds. Not yet run on the Thor, so not measured there.
+- **AOT images (Mono only).** Before launch, the launcher compiles every staged
   assembly to native code on the device, so Mono loads most methods instead
   of JIT-compiling them on first use ([NATIVE.md](NATIVE.md)). Main menu in
   8.3 s instead of 10.3 s on the Thor.
@@ -120,8 +126,8 @@ how to measure.
   the Thor. The same connections are cut from signal names read once per
   node type, asking only signals that have connections
   (`fast_pool_signals`).
-- **Garbage collection as upstream.** With low-level optimizations on and
-  four cores or more, Mono starts with Sts2MobileLauncher's
+- **Garbage collection as upstream.** CoreCLR runs its own defaults. With
+  low-level optimizations on and four cores or more, Mono starts with Sts2MobileLauncher's
   `MONO_GC_PARAMS` (`major=marksweep-conc-par,minor=simple-par`): both
   collections are shared out over worker threads. AOT images work with it:
   their write barriers always mark cards, as a concurrent collector needs.
@@ -161,7 +167,8 @@ or the game's `settings.save`.
 | Advanced › Pause hidden tabs | `pause_hidden_pages` | on |
 | Particle effects | `particle_amount` | low (a quarter) |
 | CPU boost hint | `perf_hint` | on |
-| Compile game code ahead of time | launcher only (`aot`) | on |
+| Game runtime | `STS2_MANAGED_RUNTIME` | CoreCLR 11 |
+| Compile game code ahead of time (Mono) | launcher only (`aot`) | on |
 | Keep compiled shaders | `override.cfg` | on |
 | Frame pacing | `override.cfg` | steady |
 | VSync | `vsync` (`settings.save`) | off |

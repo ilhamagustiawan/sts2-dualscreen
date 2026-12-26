@@ -124,6 +124,11 @@ adb shell run-as "$PACKAGE" true 2>/dev/null ||
 adb shell run-as "$PACKAGE" test -d "$DEVICE_DIR" ||
   die "nothing staged yet: launch the game once, then run make aot"
 
+# The entry's name when CoreCLR is staged (GameRuntime.kt); it can't load images.
+if [[ "${1:-}" != "remove" ]] && adb shell run-as "$PACKAGE" test -f "$DEVICE_DIR/STS2DsEntry.dll"; then
+  die "the game is staged for CoreCLR: set Game runtime to Mono 9, launch once, then run make aot"
+fi
+
 # Remove ----------------------------------------------------------------------
 if [[ "${1:-}" == "remove" ]]; then
   adb shell run-as "$PACKAGE" sh -c "'rm -f $DEVICE_DIR/*.dll.so $LOG_FLAG $SELFTEST_FLAG'"

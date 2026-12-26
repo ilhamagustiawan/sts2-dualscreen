@@ -194,6 +194,13 @@ class SettingsActivity : Activity() {
             settings.particleAmount = percent
             LauncherLog.log("Settings: particles → $percent%")
         }
+        choose(
+            R.id.sp_runtime, RUNTIME_NAMES.keys.toList(), settings.runtime,
+            { getString(RUNTIME_NAMES.getValue(it)) },
+        ) { runtime ->
+            settings.runtime = runtime
+            LauncherLog.log("Settings: runtime → ${runtime.id}")
+        }
         bind(R.id.sw_aot, settings.aot) { on ->
             settings.aot = on
             LauncherLog.log("Settings: AOT → $on")
@@ -302,6 +309,10 @@ class SettingsActivity : Activity() {
             EngineOverrides.PACING_STEADY to R.string.settings_pacing_steady,
             EngineOverrides.PACING_ADAPTIVE to R.string.settings_pacing_adaptive,
             EngineOverrides.PACING_OFF to R.string.settings_pacing_off,
+        )
+        val RUNTIME_NAMES = linkedMapOf(
+            GameRuntime.CORECLR to R.string.settings_runtime_coreclr,
+            GameRuntime.MONO to R.string.settings_runtime_mono,
         )
         val REFRESH_NAMES = linkedMapOf(
             SettingsStore.REFRESH_SYSTEM to R.string.settings_refresh_system,

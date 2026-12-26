@@ -104,7 +104,7 @@ rm -f "$LIBS/runtime-java.jar"
 (cd "$J/classes" && zip -q -r "$LIBS/runtime-java.jar" .)
 
 # 5. Managed runtime + compat packs ------------------------------------------
-rm -rf "$ASSETS/dotnet_bcl" "$ASSETS/compat_packs"
+rm -rf "$ASSETS/dotnet_bcl" "$ASSETS/dotnet_coreclr" "$ASSETS/compat_packs"
 mkdir -p "$ASSETS"
 cp -R "$X/assets/dotnet_bcl" "$ASSETS/dotnet_bcl"
 cp -R "$X/assets/compat_packs" "$ASSETS/compat_packs"

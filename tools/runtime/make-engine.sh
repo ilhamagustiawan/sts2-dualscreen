@@ -1,19 +1,23 @@
 #!/usr/bin/env bash
 # Build Godot 4.5.1 and Mono 9.0.7 from source with Sts2MobileLauncher's
-# performance patches, and stage them over the release's prebuilt pair.
+# performance patches, stage them over the release's prebuilt pair, and add
+# CoreCLR 11 beside Mono: their "dual" build.
 #
-#   Godot  skips C# callbacks a node lacks, cheaper canvas and scene
-#          dispatch, native node pooling help, OpenGL program cache
-#   Mono   garbage collection in steps while a screen loads, methods compiled
-#          ahead on other threads, a learned list of what to compile
+#   Godot    skips C# callbacks a node lacks, cheaper canvas and scene
+#            dispatch, native node pooling help, OpenGL program cache; hosts
+#            the runtime STS2_MANAGED_RUNTIME names, coreclr or mono
+#   Mono     garbage collection in steps while a screen loads, methods compiled
+#            ahead on other threads, a learned list of what to compile
+#   CoreCLR  Microsoft's own Android build, staged by stage-coreclr.py
 #
 # The patches come from upstream's repository at a pinned commit (MIT); its
 # scripts are for Linux, so the build steps are repeated here for a Mac. The
 # assets and native libraries are gitignored, nothing built here is committed.
 #
 #   make engine            build (incremental) and stage
-#   make apk ENGINE=release   keep the release's prebuilt engine; after a
-#                          source-built one, run make runtime first
+#   make apk ENGINE=release   keep the release's prebuilt engine, which runs
+#                          Mono only; after a source-built one, run
+#                          make runtime first
 set -euo pipefail
 export LC_ALL=C
 
@@ -46,10 +50,13 @@ AAR="$APP/libs/godot-lib.template_release.aar"
 ASSETS="$APP/src/main/assets"
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
 export JAVA_HOME="${JAVA_HOME:-$(/usr/libexec/java_home -v 21 2>/dev/null || true)}"
+DOTNET="${DOTNET:-$(command -v dotnet 2>/dev/null || echo "$HOME/.dotnet/dotnet")}"
 NDK="$ANDROID_HOME/ndk/$NDK_VERSION"
 
 GODOT_PATCHES=(godot canvas frame-stages uid material-scan noise-jobs particle-batches tree-trace
-  deferred-release particle-variants shader-trace shader-learning)
+  deferred-release particle-variants shader-trace shader-learning coreclr)
+# Ours, on top: starts the dual-screen entry, not the compat pack, when staged.
+OWN_GODOT_PATCHES=(godot-entry)
 MONO_PATCHES=(mono vm-trace prejit gc-schedule jit-trace jit-learning)
 # Ours, on top: the ahead-of-time compile takes code from the on-device AOT images.
 OWN_MONO_PATCHES=(prejit-aot)
@@ -58,8 +65,10 @@ MONO_COMPONENTS=(mono-component-{marshal-ilgen,debugger,hot_reload,diagnostics_t
 die() { echo "make-engine: $*" >&2; exit 1; }
 need() { command -v "$1" >/dev/null || die "missing '$1' (run tools/setup-mac.sh)"; }
 need git; need python3; need cmake; need zip; need unzip; need curl
+python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' || die "python3 is older than 3.11"
 [[ -d "$NDK" ]] || die "missing NDK $NDK_VERSION (sdkmanager 'ndk;$NDK_VERSION')"
 [[ -x "$JAVA_HOME/bin/java" ]] || die "JAVA_HOME has no java: $JAVA_HOME"
+[[ -x "$DOTNET" ]] || die "no dotnet at $DOTNET"
 [[ -f "$AAR" && -f "$JNI/libmonosgen-2.0.so" ]] || die "no runtime to stage into (run make runtime)"
 TOOLS="$(echo "$NDK"/toolchains/llvm/prebuilt/*/bin)"
 sha() { shasum -a 256 "$1" | cut -d' ' -f1; }
@@ -105,7 +114,7 @@ unzip -qo "$SWAPPY" '*/libswappy_static.a' -d "$GODOT/thirdparty/swappy-frame-pa
 mkdir -p "$OUT"
 
 # 2. Godot ----------------------------------------------------------------------
-godot_series=("${GODOT_PATCHES[@]/#/$NATIVE/}")
+godot_series=("${GODOT_PATCHES[@]/#/$NATIVE/}" "${OWN_GODOT_PATCHES[@]/#/$ROOT/tools/runtime/engine-patches/}")
 patch_tree "$GODOT" "" "${godot_series[@]/%/.patch}"
 echo "Building Godot (a few minutes the first time)..."
 (cd "$GODOT" && scons -j"$JOBS" platform=android target=template_release arch=arm64 \
@@ -212,3 +221,8 @@ with open(path, "w") as out:
     out.write("\n")
 PY
 echo "Engine and Mono from source staged into $AAR and $JNI"
+
+# 5. CoreCLR ------------------------------------------------------------------------
+mkdir -p "$CACHE/coreclr"
+DOTNET_BIN="$DOTNET" python3 "$ROOT/tools/runtime/stage-coreclr.py" \
+  --upstream "$UP" --cache "$CACHE/coreclr" --app "$APP" --clang "$TOOLS/aarch64-linux-android24-clang"

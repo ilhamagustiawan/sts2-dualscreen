@@ -117,7 +117,8 @@ android {
     androidResources {
         // Godot's own default; keeps .gitkeep etc. out and leaves _-prefixed dirs in.
         ignoreAssetsPattern = "!.svn:!.git:!.gitignore:!.ds_store:!*.scc:!CVS:!thumbs.db:!picasa.ini:!*~"
-        noCompress += listOf("pck", "dll")
+        // The two runtimes' DLLs are compressed: they are only read to stage them.
+        noCompress += listOf("pck")
     }
 
     applicationVariants.all {

@@ -8,12 +8,14 @@ namespace STS2Mobile;
 
 // The engine's entry point, shimmed.
 //
-// The custom Godot engine opens STS2Mobile.dll and calls STS2Mobile.ModEntry:
+// The custom Godot engine opens this file and calls STS2Mobile.ModEntry:
 // first InitializeGodotSharp (GodotSharp's native interop), then Apply
-// (Harmony patches, before the game's own startup). This file is staged as
-// STS2Mobile.dll but its assembly name is STS2DsEntry, so the Sts2MobileLauncher
-// compat pack, shipped next to it as STS2AndroidPortCompat.dll, can be loaded
-// into the default context under its own name, STS2Mobile. That matters:
+// (Harmony patches, before the game's own startup). On Mono it is staged as
+// STS2Mobile.dll, the one name the prebuilt engine opens; on CoreCLR, which
+// wants file and assembly names to agree, as STS2DsEntry.dll. Its assembly name
+// is STS2DsEntry either way, so the Sts2MobileLauncher compat pack, staged next
+// to it, can be loaded into the default context under its own name,
+// STS2Mobile. That matters:
 // Harmony's generated patch wrappers reference the compat pack by assembly
 // name, and an earlier version that loaded it into a separate context had
 // every wrapper resolve to this shim instead and fail.
@@ -22,7 +24,9 @@ namespace STS2Mobile;
 // starts. A failure there is logged and leaves the game single-screen.
 public static class ModEntry
 {
-    private const string CompatFileName = "STS2AndroidPortCompat.dll";
+    // The compat pack's file on Mono, where this one is STS2Mobile.dll, and on CoreCLR.
+    private const string MonoCompatFile = "STS2AndroidPortCompat.dll";
+    private const string CoreClrCompatFile = "STS2Mobile.dll";
     private static Type _compatEntry;
     private static bool _applied;
 
@@ -103,7 +107,9 @@ public static class ModEntry
         if (_compatEntry != null)
             return _compatEntry;
         // Assembly.Location is empty on this engine; see DsPaths.
-        var path = Path.Combine(STS2DualScreen.DsPaths.PublishDir, CompatFileName);
+        var path = Path.Combine(STS2DualScreen.DsPaths.PublishDir, MonoCompatFile);
+        if (!File.Exists(path))
+            path = Path.Combine(STS2DualScreen.DsPaths.PublishDir, CoreClrCompatFile);
         var assembly = AssemblyLoadContext.Default.LoadFromAssemblyPath(path);
         _compatEntry = assembly.GetType("STS2Mobile.ModEntry", throwOnError: true);
         if (STS2DualScreen.DsLog.Enabled(STS2DualScreen.DsLogLevel.Info))

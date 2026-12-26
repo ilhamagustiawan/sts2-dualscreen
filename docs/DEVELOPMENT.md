@@ -6,7 +6,7 @@ How the app is put together, how to build it, and how to debug and release it.
 
 ```
 LauncherActivity  ──  sign in → download depot → GamePrep → GodotApp
-GodotApp (top screen)  ─ custom Godot engine ─ STS2Mobile.dll (our entry shim)
+GodotApp (top screen)  ─ custom Godot engine ─ STS2DsEntry (our entry shim)
                                                  ├─ Sts2MobileLauncher compat pack
                                                  └─ STS2DualScreen.dll ─┐
 DualScreenController ─ Presentation on display 2 ◄─ libsts2ds.so ◄───────┘
@@ -14,7 +14,8 @@ DualScreenController ─ Presentation on display 2 ◄─ libsts2ds.so ◄──
 
 1. The **launcher** signs in to Steam, downloads the game's depot, syncs
    Steam Cloud saves and stages the files the engine needs (`GamePrep`).
-2. **GodotApp** starts the custom Godot 4.5.1 Mono engine on the top screen.
+2. **GodotApp** starts the custom Godot 4.5.1 C# engine on the top screen, on
+   CoreCLR 11 or Mono 9 ([Runtimes](#runtimes)).
    Its hard-wired entry assembly, `STS2Mobile.dll`, is ours: it loads the
    compat pack in its own AssemblyLoadContext, forwards both entry points to
    it, then starts `STS2DualScreen.dll`.
@@ -78,8 +79,9 @@ make compat COMPAT_REF=g   # saved under .cache; later builds reuse it
 It also builds Godot 4.5.1 and Mono 9.0.7 from source with Sts2MobileLauncher's
 performance patches, in place of the prebuilt pair (`make engine`: sources
 pinned, into `.cache`; a few minutes the first time, seconds after).
-`make apk ENGINE=release` keeps the prebuilt pair; run `make runtime` first if
-a source-built one is staged.
+The same step adds CoreCLR 11.0.1 from NuGet (`stage-coreclr.py`).
+`make apk ENGINE=release` keeps the prebuilt pair, which has only Mono; run
+`make runtime` first if a source-built one is staged.
 
 Every APK also carries the AOT toolchain the app runs on the device
 (`make toolchain`: NuGet and Alpine packages, pinned, into `.cache`; see
@@ -90,6 +92,33 @@ The APK is signed with the Android debug key, or with your own when
 `STS2DS_KEY_PASSWORD` are set.
 
 Never commit game files or the extracted runtime (see `.gitignore`).
+
+## Runtimes
+
+The APK carries two .NET runtimes, as Sts2MobileLauncher's dual builds do. A
+process loads one, picked by the Game runtime setting: CoreCLR 11 (default) or
+Mono 9.
+
+```
+                     CoreCLR                           Mono
+class library        dotnet_bcl + dotnet_coreclr       dotnet_bcl
+native half          libSystem.*.so                    libmono9_System.*.so
+our entry            STS2DsEntry.dll                   STS2Mobile.dll
+compat pack          STS2Mobile.dll                    STS2AndroidPortCompat.dll
+sts2.dll             copy marked ARM64                 as downloaded
+AOT images           none                              yes
+```
+
+- **Names.** CoreCLR refuses a DLL whose file and assembly names differ, so the
+  entry has its own name there. `engine-patches/godot-entry.patch` makes the
+  engine open it when staged.
+- **ARM64 mark.** CoreCLR refuses the game's x64-marked DLLs, though they hold
+  only IL. `Arm64Image` changes the mark on the staged copy.
+- **Switching** empties `.godot/mono/publish/arm64` and stages it again.
+- **Fallback.** A compat target must list `coreclr` in `supported_runtimes`.
+  Targets `make compat` rebuilds do; the release's, and so CI's APKs, run on
+  Mono. Rebuild each game version you want on CoreCLR with its own
+  `COMPAT_REF`.
 
 ## Dev and debug builds
 
