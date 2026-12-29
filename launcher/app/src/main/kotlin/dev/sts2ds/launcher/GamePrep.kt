@@ -72,6 +72,7 @@ object GamePrep {
         val renderer: String,
         val refreshRate: String,
         val inputPolicy: Boolean,
+        val swapFaceButtons: Boolean,
         val playtime: Boolean,
         val runtime: GameRuntime,
         /** Set only when the generic offline pack runs the game; see OfflineGuard. */
@@ -254,7 +255,7 @@ object GamePrep {
         )
         return Prepared(
             pck, logsDir, version, settings.dualScreen,
-            settings.renderer, settings.refreshRate, settings.inputPolicy, settings.playtime, runtime,
+            settings.renderer, settings.refreshRate, settings.inputPolicy, settings.swapFaceButtons, settings.playtime, runtime,
             if (compat.isOffline) OfflineGuard.tuple(compat.packId, compat.targetId, compat.version, version, dllSha) else null,
         )
     }

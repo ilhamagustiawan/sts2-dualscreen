@@ -147,6 +147,8 @@
     <string name="settings_overlay">Performance overlay</string>
     <string name="settings_input_policy">Auto touch/controller switching</string>
     <string name="settings_input_policy_hint">The top screen follows whichever you used last.</string>
+    <string name="settings_swap_face_buttons">Swap A/B and X/Y</string>
+    <string name="settings_swap_face_buttons_hint">For when A acts as B in the game. The game\'s button icons don\'t change.</string>
     <string name="settings_overlay_hint">FPS and frame times over the game.</string>
     <string name="settings_shortcut">Add game icon to home screen</string>
     <string name="settings_shortcut_hint">A shortcut with the game\'s own icon, from Steam.</string>

@@ -298,6 +298,12 @@ class SettingsActivity : Activity() {
             settings.inputPolicy = on
             LauncherLog.log("Settings: auto touch/controller switching → $on")
         }
+        card.switch(
+            R.string.settings_swap_face_buttons, R.string.settings_swap_face_buttons_hint, settings.swapFaceButtons,
+        ) { on ->
+            settings.swapFaceButtons = on
+            LauncherLog.log("Settings: swap A/B and X/Y → $on")
+        }
     }
 
     // ── Multiplayer ────────────────────────────────────────────────────

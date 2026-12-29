@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.graphics.Bitmap;
 import android.os.Bundle;
 import android.util.Log;
+import android.view.KeyEvent;
 import dev.sts2ds.AppLog;
 import android.view.View;
 import android.view.ViewGroup;
@@ -215,6 +216,13 @@ public class GodotApp extends GodotActivity {
         super.onWindowFocusChanged(hasFocus);
         if (inputSourceHost != null) inputSourceHost.onWindowFocusChanged(hasFocus);
         if (hasFocus) requestRefreshRate();
+    }
+
+    // Before Godot's view sees the key, so the engine only knows the swapped button.
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        boolean swap = prepared != null && prepared.getSwapFaceButtons();
+        return super.dispatchKeyEvent(swap ? FaceButtons.swap(event) : event);
     }
 
     // The compat pack's touch/controller policy learns from this plugin which

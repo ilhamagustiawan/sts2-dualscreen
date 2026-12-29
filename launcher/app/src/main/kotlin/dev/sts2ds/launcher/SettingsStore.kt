@@ -223,6 +223,14 @@ class SettingsStore(context: Context) {
         get() = prefs.getBoolean(KEY_INPUT_POLICY, true)
         set(value) { prefs.edit().putBoolean(KEY_INPUT_POLICY, value).apply() }
 
+    /**
+     * Swap A with B and X with Y in the game (FaceButtons), for handhelds whose
+     * labels don't match the button the game acts on. Off by default.
+     */
+    var swapFaceButtons: Boolean
+        get() = prefs.getBoolean(KEY_SWAP_FACE_BUTTONS, false)
+        set(value) { prefs.edit().putBoolean(KEY_SWAP_FACE_BUTTONS, value).apply() }
+
     fun clear() {
         prefs.edit().clear().apply()
     }
@@ -258,6 +266,7 @@ class SettingsStore(context: Context) {
         private const val KEY_FRAME_PACING = "frame_pacing"
         private const val KEY_PRESENT_THREAD = "present_thread"
         private const val KEY_INPUT_POLICY = "input_policy"
+        private const val KEY_SWAP_FACE_BUTTONS = "swap_face_buttons"
         private const val KEY_STAGGER_CAPTURES = "stagger_captures"
         private const val KEY_PAUSE_HIDDEN_PAGES = "pause_hidden_pages"
         private const val KEY_AUTO_PULL = "auto_pull_before_launch"
